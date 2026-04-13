@@ -29,7 +29,7 @@ const CROSS_LINK_STROKE = {
   strokeLinecap: "round" as const,
 };
 
-function SpinBonusCaptureHud({
+export function SpinBonusCaptureHud({
   snapshot,
   myPlayerIndex,
 }: {
@@ -171,6 +171,10 @@ type Props = {
   onTerritoryClick: (territoryId: string) => void;
   /** When true, map scrolls horizontally (narrow viewports); when false, fixed scale — no pan/zoom. */
   mobileHorizontalScroll: boolean;
+  /** Mobile: map fills vertical space in fullscreen mode (parent must supply height). */
+  mobileFullscreen?: boolean;
+  /** Mobile fullscreen: flat bottom edge when the battle dock sits below the map (not overlaying). */
+  joinBottomWithPanel?: boolean;
 };
 
 export function RiskBoardMap({
@@ -182,6 +186,8 @@ export function RiskBoardMap({
   acceptableTerritoryIds,
   onTerritoryClick,
   mobileHorizontalScroll,
+  mobileFullscreen = false,
+  joinBottomWithPanel = false,
 }: Props) {
   const yourTurn =
     typeof activeTurnIndex === "number" &&
@@ -468,9 +474,18 @@ export function RiskBoardMap({
       </svg>
   );
 
+  const mobileFillHeight = mobileHorizontalScroll && mobileFullscreen;
+  const joinBottom = joinBottomWithPanel && mobileFillHeight;
+
   return (
     <div
-      className={`relative w-full max-h-[min(88vh,900px)] touch-manipulation select-none rounded-2xl border bg-slate-950/80 shadow-[inset_0_0_60px_rgba(0,0,0,0.5)] ${
+      className={`relative w-full touch-manipulation select-none border bg-slate-950/80 shadow-[inset_0_0_60px_rgba(0,0,0,0.5)] ${
+        mobileFillHeight
+          ? joinBottom
+            ? "flex h-full min-h-0 max-h-none flex-col rounded-t-2xl rounded-b-none"
+            : "flex h-full min-h-0 max-h-none flex-col rounded-2xl"
+          : "max-h-[min(88vh,900px)] rounded-2xl"
+      } ${
         yourTurn
           ? "border-emerald-400/80 ring-2 ring-emerald-400/50 ring-offset-2 ring-offset-slate-950"
           : "border-white/10"
@@ -479,14 +494,18 @@ export function RiskBoardMap({
       <div
         className={
           mobileHorizontalScroll
-            ? "overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-gutter:stable]"
+            ? mobileFillHeight
+              ? "min-h-0 flex-1 overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-gutter:stable]"
+              : "overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-gutter:stable]"
             : "overflow-hidden"
         }
       >
         <div
           className={
             mobileHorizontalScroll
-              ? "aspect-[1200/720] w-[1200px] max-w-none shrink-0"
+              ? mobileFillHeight
+                ? "aspect-[1200/720] h-full w-auto max-h-full min-h-0 shrink-0"
+                : "aspect-[1200/720] w-[1200px] max-w-none shrink-0"
               : "aspect-[1200/720] w-full"
           }
         >
@@ -496,9 +515,11 @@ export function RiskBoardMap({
       <div className="absolute top-2 left-2 z-30 max-w-[calc(100%-1rem)]">
         <RegionBonusInfoControl />
       </div>
-      <div className="absolute bottom-2 left-2 z-[25] max-w-[calc(100%-1rem)]">
-        <SpinBonusCaptureHud snapshot={snapshot} myPlayerIndex={myPlayerIndex ?? null} />
-      </div>
+      {!mobileHorizontalScroll && (
+        <div className="absolute bottom-2 left-2 z-[25] max-w-[calc(100%-1rem)]">
+          <SpinBonusCaptureHud snapshot={snapshot} myPlayerIndex={myPlayerIndex ?? null} />
+        </div>
+      )}
       <p className="pointer-events-none absolute bottom-2 right-2 max-w-[14rem] text-right font-mono text-xs text-slate-500 md:max-w-[12rem] md:text-[10px]">
         {yourTurn ? (
           <span className="text-emerald-300/95">Your turn — tap the map</span>

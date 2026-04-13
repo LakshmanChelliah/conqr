@@ -14,15 +14,15 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://conqr.ca"),
+  metadataBase: new URL("https://conqr.net"),
   title: "Conqr — Tactical command center",
   description:
-    "Multiplayer Risk-style strategy at conqr.ca — PartyKit realtime rooms, shareable links, neon command UI.",
+    "Multiplayer Risk-style strategy at conqr.net — PartyKit realtime rooms, shareable links, neon command UI.",
   openGraph: {
     title: "Conqr — Tactical command center",
     description:
       "Multiplayer Risk-style strategy — create a room, share the URL, play in real time.",
-    url: "https://conqr.ca",
+    url: "https://conqr.net",
     siteName: "Conqr",
   },
 };
@@ -33,11 +33,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html
-      lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
-    >
-      <body className="min-h-full bg-slate-950 text-slate-100 flex flex-col">
+    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
+      <body
+        className="min-h-full bg-slate-950 text-slate-100 flex flex-col"
+        suppressHydrationWarning
+      >
         <header className="shrink-0 border-b border-white/10 bg-slate-950/90 shadow-[0_1px_0_rgba(34,211,238,0.06)] backdrop-blur-md">
           <div className="mx-auto flex w-full max-w-6xl items-center justify-center px-4 py-3.5 md:px-6">
             <Link

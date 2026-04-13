@@ -26,7 +26,7 @@ export default function Home() {
             <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.4em] text-amber-400/95">
               Global domination
             </p>
-            <p className="mt-3 text-sm font-medium tracking-wide text-cyan-400/90">conqr.ca</p>
+            <p className="mt-3 text-sm font-medium tracking-wide text-cyan-400/90">conqr.net</p>
             <h1 className="mt-1 text-4xl font-bold tracking-tight text-slate-50 md:text-5xl">Conqr</h1>
             <p className="mt-3 text-lg font-semibold leading-snug text-slate-200 md:text-xl">
               Fortify borders. Roll the dice. Paint the map.

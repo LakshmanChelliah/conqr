@@ -1,11 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type PartySocket from "partysocket";
+import { Maximize2, Minimize2 } from "lucide-react";
 import { motion, useAnimationControls, useReducedMotion } from "framer-motion";
 import { CombatDiceOverlay } from "@/components/CombatDiceOverlay";
 import { GameTurnBanner } from "@/components/game-turn-banner";
 import { GameHUD } from "@/components/GameHUD";
+import { MobileBattleDock } from "@/components/mobile-battle-dock";
 import { InGameSquadRoster } from "@/components/in-game-squad-roster";
 import { MatchStatsPanel } from "@/components/match-stats-panel";
 import { RiskBoardMap } from "@/components/RiskBoardMap";
@@ -14,11 +17,14 @@ import { useMobileMapLayout } from "@/hooks/use-mobile-map";
 import { combatDiceFeedbackDelayMs } from "@/lib/combat-dice-timing";
 import { localBattleOutcome } from "@/lib/combat-outcome";
 import { computeAcceptableTerritoryIds } from "@/lib/map-acceptable-inputs";
+import { getMobileBattleGuidance } from "@/lib/mobile-battle-guidance";
 import type { ClientToServerMessage, RoomSnapshot } from "@/types/game-room";
 
 type Props = {
   snapshot: RoomSnapshot;
   myConnectionId: string | null;
+  /** While reconnecting, connection id is empty on the seat — match by stable seat index from stored resume meta. */
+  pendingResumePlayerIndex?: number | null;
   socketRef: React.RefObject<PartySocket | null>;
   /** When true, hide the combat dice overlay (e.g. game-over modal is taking focus). */
   suppressDiceOverlay?: boolean;
@@ -30,16 +36,32 @@ function send(socketRef: React.RefObject<PartySocket | null>, msg: ClientToServe
   s.send(JSON.stringify(msg));
 }
 
-export function GameBattleView({ snapshot, myConnectionId, socketRef, suppressDiceOverlay }: Props) {
+export function GameBattleView({
+  snapshot,
+  myConnectionId,
+  pendingResumePlayerIndex = null,
+  socketRef,
+  suppressDiceOverlay,
+}: Props) {
   const mobileMap = useMobileMapLayout();
+  const [mobileMapFullscreen, setMobileMapFullscreen] = useState(false);
+  const [portalReady, setPortalReady] = useState(false);
+  useLayoutEffect(() => {
+    setPortalReady(true);
+  }, []);
   const battleShakeControls = useAnimationControls();
   const prefersReducedMotion = useReducedMotion();
 
-  const mySeat = useMemo(
-    () =>
-      myConnectionId ? snapshot.players.find((p) => p.connectionId === myConnectionId) : undefined,
-    [snapshot.players, myConnectionId, snapshot.revision]
-  );
+  const mySeat = useMemo(() => {
+    if (myConnectionId) {
+      const byConn = snapshot.players.find((p) => p.connectionId === myConnectionId);
+      if (byConn) return byConn;
+    }
+    if (pendingResumePlayerIndex !== null && pendingResumePlayerIndex !== undefined) {
+      return snapshot.players.find((p) => p.playerIndex === pendingResumePlayerIndex);
+    }
+    return undefined;
+  }, [snapshot.players, myConnectionId, pendingResumePlayerIndex, snapshot.revision]);
   const myPlayerIndex = mySeat?.playerIndex ?? null;
   const canControl = mySeat?.status === "active";
 
@@ -48,7 +70,10 @@ export function GameBattleView({ snapshot, myConnectionId, socketRef, suppressDi
   const [fortifyFrom, setFortifyFrom] = useState<string | null>(null);
   const [fortifyTo, setFortifyTo] = useState<string | null>(null);
   const [fortifyAmount, setFortifyAmount] = useState(1);
-  const [attackUseTurbo, setAttackUseTurbo] = useState(false);
+  const [attackUseTurbo, setAttackUseTurbo] = useState(
+    () => snapshot.gameRules?.turboAttackByDefault ?? true
+  );
+  const [captureArmies, setCaptureArmies] = useState(1);
 
   const playing = snapshot.playing;
   /** Must not depend on `playing` — it is undefined during setup. */
@@ -71,6 +96,59 @@ export function GameBattleView({ snapshot, myConnectionId, socketRef, suppressDi
       setFortifyAmount((a) => Math.min(Math.max(1, a), fortifyMax));
     });
   }, [fortifyMax, playing?.subPhase, fortifyFrom, snapshot.revision]);
+
+  const pendingCapture = snapshot.playing?.pendingCapture;
+  useEffect(() => {
+    if (!pendingCapture) {
+      setCaptureArmies(1);
+      return;
+    }
+    setCaptureArmies(pendingCapture.minMove);
+  }, [pendingCapture?.fromTerritoryId, pendingCapture?.toTerritoryId]);
+
+  useEffect(() => {
+    if (!mobileMap || !mobileMapFullscreen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [mobileMap, mobileMapFullscreen]);
+
+  useEffect(() => {
+    if (!mobileMap) setMobileMapFullscreen(false);
+  }, [mobileMap]);
+
+  useEffect(() => {
+    if (!mobileMap || !mobileMapFullscreen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileMapFullscreen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [mobileMap, mobileMapFullscreen]);
+
+  const mobileGuidance = useMemo(
+    () =>
+      getMobileBattleGuidance({
+        snapshot,
+        myPlayerIndex,
+        isMyTurn,
+        attackFromId,
+        fortifyFromId: fortifyFrom,
+        fortifyToId: fortifyTo,
+        fortifyMax,
+      }),
+    [
+      snapshot,
+      myPlayerIndex,
+      isMyTurn,
+      attackFromId,
+      fortifyFrom,
+      fortifyTo,
+      fortifyMax,
+    ]
+  );
 
   const acceptableTerritoryIds = useMemo(() => {
     if (myPlayerIndex === null || !isMyTurn) return new Set<string>();
@@ -260,6 +338,56 @@ export function GameBattleView({ snapshot, myConnectionId, socketRef, suppressDi
 
   const battleOutcome = localBattleOutcome(snapshot.lastCombat, myPlayerIndex);
 
+  const fortifyExecuteButton =
+    playing?.subPhase === "fortify" && isMyTurn && fortifyFrom && fortifyTo && fortifyMax > 0 ? (
+      <button
+        type="button"
+        onClick={() => {
+          send(socketRef, {
+            type: "fortify",
+            fromTerritoryId: fortifyFrom,
+            toTerritoryId: fortifyTo,
+            count: Math.min(fortifyAmount, fortifyMax),
+          });
+          setFortifyFrom(null);
+          setFortifyTo(null);
+        }}
+        className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-violet-400/40 bg-violet-500/20 px-5 text-sm font-semibold text-violet-50 shadow-lg shadow-violet-950/30 transition hover:bg-violet-500/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-400/50 md:min-h-11 md:w-auto md:text-sm"
+      >
+        Execute fortify · {Math.min(fortifyAmount, fortifyMax)} armies
+      </button>
+    ) : null;
+
+  const mapProps = {
+    snapshot,
+    activeTurnIndex,
+    myPlayerIndex,
+    selectedTerritoryId: selectedId,
+    attackFromId,
+    acceptableTerritoryIds,
+    onTerritoryClick,
+    mobileHorizontalScroll: mobileMap,
+    mobileFullscreen: mobileMap && mobileMapFullscreen,
+    joinBottomWithPanel: Boolean(mobileMap && mobileMapFullscreen),
+  } as const;
+
+  const gameHud = (
+    <GameHUD
+      snapshot={snapshot}
+      myPlayerIndex={myPlayerIndex}
+      send={(msg) => send(socketRef, msg)}
+      fortifyAmount={fortifyAmount}
+      onFortifyAmountChange={setFortifyAmount}
+      fortifyMax={fortifyMax}
+      fortifyFromId={fortifyFrom}
+      attackUseTurbo={attackUseTurbo}
+      onAttackUseTurboChange={setAttackUseTurbo}
+      captureArmies={captureArmies}
+      onCaptureArmiesChange={setCaptureArmies}
+      embedded={mobileMap}
+    />
+  );
+
   return (
     <>
       {combatFeedbackId && battleOutcome === "lose" && prefersReducedMotion !== true && (
@@ -292,55 +420,96 @@ export function GameBattleView({ snapshot, myConnectionId, socketRef, suppressDi
           aria-hidden
         />
         <div className="relative flex flex-col gap-5 md:gap-6">
-      <GameTurnBanner snapshot={snapshot} myPlayerIndex={myPlayerIndex} />
-
-      <GameHUD
-        snapshot={snapshot}
-        myPlayerIndex={myPlayerIndex}
-        send={(msg) => send(socketRef, msg)}
-        fortifyAmount={fortifyAmount}
-        onFortifyAmountChange={setFortifyAmount}
-        fortifyMax={fortifyMax}
-        fortifyFromId={fortifyFrom}
-        attackUseTurbo={attackUseTurbo}
-        onAttackUseTurboChange={setAttackUseTurbo}
-      />
-
-      {playing?.subPhase === "fortify" && isMyTurn && fortifyFrom && fortifyTo && fortifyMax > 0 && (
-        <button
-          type="button"
-          onClick={() => {
-            send(socketRef, {
-              type: "fortify",
-              fromTerritoryId: fortifyFrom,
-              toTerritoryId: fortifyTo,
-              count: Math.min(fortifyAmount, fortifyMax),
-            });
-            setFortifyFrom(null);
-            setFortifyTo(null);
-          }}
-          className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-violet-400/40 bg-violet-500/20 px-5 text-sm font-semibold text-violet-50 shadow-lg shadow-violet-950/30 transition hover:bg-violet-500/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-400/50 md:min-h-11 md:w-auto md:text-sm"
-        >
-          Execute fortify · {Math.min(fortifyAmount, fortifyMax)} armies
-        </button>
-      )}
-
-      <RiskBoardMap
-        snapshot={snapshot}
-        activeTurnIndex={activeTurnIndex}
-        myPlayerIndex={myPlayerIndex}
-        selectedTerritoryId={selectedId}
-        attackFromId={attackFromId}
-        acceptableTerritoryIds={acceptableTerritoryIds}
-        onTerritoryClick={onTerritoryClick}
-        mobileHorizontalScroll={mobileMap}
-      />
+          {mobileMap ? (
+            <>
+              {mobileMapFullscreen ? (
+                <div
+                  className="w-full"
+                  style={{ minHeight: "min(100dvh, 900px)" }}
+                  aria-hidden
+                />
+              ) : null}
+              {mobileMapFullscreen && portalReady
+                ? createPortal(
+                    <div
+                      className="fixed inset-0 z-[45] flex min-h-[100dvh] flex-col bg-slate-950 pt-[env(safe-area-inset-top)]"
+                      role="dialog"
+                      aria-modal="true"
+                      aria-label="Fullscreen map"
+                    >
+                      <div className="relative flex min-h-0 w-full flex-1 flex-col overflow-hidden">
+                        <button
+                          type="button"
+                          onClick={() => setMobileMapFullscreen(false)}
+                          className="pointer-events-auto absolute right-[max(0.5rem,env(safe-area-inset-right))] top-[max(0.5rem,env(safe-area-inset-top))] z-[50] inline-flex h-11 w-11 items-center justify-center rounded-xl border border-white/15 bg-slate-950/90 text-cyan-300 shadow-lg backdrop-blur-md transition hover:bg-slate-900/95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400/50"
+                          aria-pressed
+                          aria-label="Exit fullscreen map"
+                        >
+                          <Minimize2 className="h-5 w-5" strokeWidth={2} aria-hidden />
+                        </button>
+                        <div className="min-h-0 w-full flex-1">
+                          <RiskBoardMap {...mapProps} />
+                        </div>
+                        <MobileBattleDock
+                          snapshot={snapshot}
+                          myPlayerIndex={myPlayerIndex}
+                          guidance={mobileGuidance}
+                          overlayMap={false}
+                        >
+                          {gameHud}
+                          {fortifyExecuteButton}
+                        </MobileBattleDock>
+                      </div>
+                    </div>,
+                    document.body
+                  )
+                : null}
+              {!mobileMapFullscreen ? (
+                <div className="relative w-full">
+                  <div className="relative w-full">
+                    <button
+                      type="button"
+                      onClick={() => setMobileMapFullscreen(true)}
+                      className="pointer-events-auto absolute right-2 top-2 z-[50] inline-flex h-11 w-11 items-center justify-center rounded-xl border border-white/15 bg-slate-950/90 text-cyan-300 shadow-lg backdrop-blur-md transition hover:bg-slate-900/95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400/50"
+                      aria-pressed={false}
+                      aria-label="Fullscreen map"
+                    >
+                      <Maximize2 className="h-5 w-5" strokeWidth={2} aria-hidden />
+                    </button>
+                    <div className="w-full">
+                      <RiskBoardMap
+                        {...mapProps}
+                        mobileFullscreen={false}
+                        joinBottomWithPanel={false}
+                      />
+                    </div>
+                    <MobileBattleDock snapshot={snapshot} myPlayerIndex={myPlayerIndex} guidance={mobileGuidance}>
+                      {gameHud}
+                      {fortifyExecuteButton}
+                    </MobileBattleDock>
+                  </div>
+                </div>
+              ) : null}
+            </>
+          ) : (
+            <>
+              <GameTurnBanner snapshot={snapshot} myPlayerIndex={myPlayerIndex} />
+              {gameHud}
+              {fortifyExecuteButton}
+              <RiskBoardMap {...mapProps} />
+            </>
+          )}
         </div>
       </div>
 
       <MatchStatsPanel snapshot={snapshot} />
 
-      <InGameSquadRoster snapshot={snapshot} myConnectionId={myConnectionId} socketRef={socketRef} />
+      <InGameSquadRoster
+        snapshot={snapshot}
+        myConnectionId={myConnectionId}
+        pendingResumePlayerIndex={pendingResumePlayerIndex}
+        socketRef={socketRef}
+      />
       </motion.div>
 
       <CombatDiceOverlay key={combatOverlayKey} combat={suppressDiceOverlay ? null : snapshot.lastCombat} />

@@ -1,4 +1,4 @@
-**Conqr** ([conqr.ca](https://conqr.ca)) — tactical multiplayer strategy (Next.js + PartyKit).
+**Conqr** ([conqr.net](https://conqr.net)) — tactical multiplayer strategy (Next.js + PartyKit).
 
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 

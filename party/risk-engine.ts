@@ -42,6 +42,9 @@ export type InternalPlayer = {
   connectedAt: number;
   status: PlayerStatus;
   eliminatedAt?: number;
+  /** Secret to reclaim seat after disconnect; cleared on forfeit. */
+  resumeToken: string;
+  reconnectDeadlineMs?: number;
 };
 
 export type GameSession = {
@@ -183,12 +186,17 @@ function countOwned(state: TerritoryPublicState, playerIndex: number): number {
   return countOwnedTerritories(state, playerIndex);
 }
 
+/** Still competing (not forfeited / eliminated); may be temporarily disconnected. */
+export function playerIsCompeting(p: InternalPlayer): boolean {
+  return p.status === "active" || p.status === "disconnected";
+}
+
 function isEligibleForTurn(
   players: InternalPlayer[],
   territoryState: TerritoryPublicState,
   idx: number
 ): boolean {
-  return players[idx].status === "active" && countOwned(territoryState, idx) > 0;
+  return playerIsCompeting(players[idx]) && countOwned(territoryState, idx) > 0;
 }
 
 /** Next seat after `from` (wrapping) that may take a turn; `null` if none. */
@@ -248,7 +256,8 @@ function applyEliminations(session: GameSession): GameSession {
   let seq = session.eliminationSeq;
   let changed = false;
   const players = session.players.map((p) => {
-    if (p.status !== "active") return p;
+    if (p.status === "forfeited" || p.status === "eliminated") return p;
+    if (!playerIsCompeting(p)) return p;
     if (countOwned(session.territoryState, p.playerIndex) > 0) return p;
     changed = true;
     seq += 1;
@@ -273,7 +282,10 @@ function applySoleSurvivorEnd(session: GameSession): GameSession {
   if (session.phase !== "playing") return session;
   const survivors: number[] = [];
   for (let i = 0; i < session.players.length; i++) {
-    if (session.players[i].status === "active" && countOwned(session.territoryState, i) > 0) {
+    if (
+      playerIsCompeting(session.players[i]) &&
+      countOwned(session.territoryState, i) > 0
+    ) {
       survivors.push(i);
     }
   }
@@ -308,7 +320,7 @@ function applySetupSoleSurvivorEnd(session: GameSession): GameSession {
   if (session.phase !== "setupClaim" && session.phase !== "setupDeploy") return session;
   const activeIndices: number[] = [];
   for (let i = 0; i < session.players.length; i++) {
-    if (session.players[i].status === "active") activeIndices.push(i);
+    if (playerIsCompeting(session.players[i])) activeIndices.push(i);
   }
   if (activeIndices.length === 1) {
     const w = activeIndices[0]!;
@@ -342,7 +354,7 @@ function ensureSetupActivePlayerEligible(session: GameSession): GameSession {
   const n = session.players.length;
 
   function canTakeTurn(idx: number): boolean {
-    return session.players[idx].status === "active" && deployRemaining[idx] > 0;
+    return playerIsCompeting(session.players[idx]) && deployRemaining[idx] > 0;
   }
 
   const ap = session.setup.activePlayerIndex;
@@ -364,7 +376,7 @@ function ensureSetupActivePlayerEligible(session: GameSession): GameSession {
   }
 
   for (let i = 0; i < n; i++) {
-    if (session.players[i].status === "active" && deployRemaining[i] > 0) {
+    if (playerIsCompeting(session.players[i]) && deployRemaining[i] > 0) {
       return {
         ...session,
         setup: {
@@ -461,6 +473,7 @@ export function tryStartGame(
     displayName: p.displayName || "Recruit",
     connectedAt: p.connectedAt,
     status: "active",
+    resumeToken: crypto.randomUUID(),
   }));
 
   const gameRules = lobbySettingsToGameRules(lobbySettings);
@@ -1147,10 +1160,87 @@ export function markPlayerForfeited(session: GameSession, connectionId: string):
     ...session,
     players: session.players.map((p) =>
       p.connectionId === connectionId
-        ? { ...p, status: "forfeited" as const, connectionId: "" }
+        ? {
+            ...p,
+            status: "forfeited" as const,
+            connectionId: "",
+            reconnectDeadlineMs: undefined,
+            resumeToken: "",
+          }
         : p
     ),
   };
+}
+
+/** When connection id is already cleared (disconnect grace expiry). */
+export function markPlayerForfeitedAtPlayerIndex(session: GameSession, playerIndex: number): GameSession {
+  return {
+    ...session,
+    players: session.players.map((p) =>
+      p.playerIndex === playerIndex && p.status === "disconnected"
+        ? {
+            ...p,
+            status: "forfeited" as const,
+            connectionId: "",
+            reconnectDeadlineMs: undefined,
+            resumeToken: "",
+          }
+        : p
+    ),
+  };
+}
+
+export function markPlayerDisconnected(
+  session: GameSession,
+  connectionId: string,
+  deadlineMs: number
+): GameSession | null {
+  const victim = session.players.find((p) => p.connectionId === connectionId && p.status === "active");
+  if (!victim) return null;
+  return {
+    ...session,
+    players: session.players.map((p) =>
+      p.connectionId === connectionId
+        ? {
+            ...p,
+            status: "disconnected" as const,
+            connectionId: "",
+            reconnectDeadlineMs: deadlineMs,
+          }
+        : p
+    ),
+  };
+}
+
+export function resumeSeatByToken(
+  session: GameSession,
+  newConnectionId: string,
+  token: string
+): { ok: true; session: GameSession } | { ok: false; reason: string } {
+  const trimmed = typeof token === "string" ? token.trim() : "";
+  if (!trimmed) return { ok: false, reason: "Missing resume token." };
+  const idx = session.players.findIndex(
+    (p) => p.status === "disconnected" && p.resumeToken === trimmed
+  );
+  if (idx < 0) return { ok: false, reason: "Invalid or expired session." };
+
+  let next: GameSession = {
+    ...session,
+    players: session.players.map((p) =>
+      p.playerIndex === idx
+        ? {
+            ...p,
+            status: "active" as const,
+            connectionId: newConnectionId,
+            reconnectDeadlineMs: undefined,
+          }
+        : p
+    ),
+  };
+  if (idx === 0) {
+    next = { ...next, hostConnectionId: newConnectionId };
+  }
+  return { ok: true, session: next };
 }
 
 /** Voluntary quit while still connected — keeps connectionId so the client can spectate as the same seat. */
@@ -1259,6 +1349,9 @@ export function sessionToSnapshot(session: GameSession, revision: number): RoomS
       status: p.status,
       profileApplied: true,
       ...(p.eliminatedAt !== undefined ? { eliminatedAt: p.eliminatedAt } : {}),
+      ...(p.status === "disconnected" && p.reconnectDeadlineMs !== undefined
+        ? { reconnectDeadlineMs: p.reconnectDeadlineMs }
+        : {}),
     })),
     territoryState: session.territoryState,
     setup: setupSnap,
@@ -1304,6 +1397,8 @@ export function applyGameMessage(
       return tryResolveBonusSpin(session, senderId);
     case "forfeit":
       return tryVoluntaryForfeit(session, senderId);
+    case "resumeSeat":
+      return { ok: false, reason: "Resume is handled on the server." };
     case "setName":
     case "setLobbyProfile":
     case "setLobbyGameSettings":

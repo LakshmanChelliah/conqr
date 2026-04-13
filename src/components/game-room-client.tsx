@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import PartySocket from "partysocket";
 import { motion, useReducedMotion } from "framer-motion";
@@ -19,17 +19,21 @@ import {
   Shield,
   Sparkles,
   Trophy,
+  Zap,
   User,
   Users,
+  WifiOff,
 } from "lucide-react";
 import ConfettiExplosion from "react-confetti-explosion";
 import { GameBattleView } from "@/components/game-battle-view";
+import { copyTextToClipboard } from "@/lib/copy-to-clipboard";
 import { GAME_OVER_MODAL_BUFFER_MS, combatDiceFeedbackDelayMs } from "@/lib/combat-dice-timing";
 import { PLAYER_TERRITORY_FILLS } from "@/lib/player-colors";
 import {
   DEFAULT_GAME_LOBBY_SETTINGS,
   type GameLobbySettings,
   type GamePhase,
+  type PlayerPublic,
   type RoomSnapshot,
   type ServerToClientMessage,
 } from "@/types/game-room";
@@ -61,7 +65,7 @@ function roomHeaderCopy(phase: GamePhase | undefined): { kicker: string; title: 
   if (phase === "setupDeploy") {
     return {
       kicker: "Deployment",
-      title: "Setup — place reserves",
+      title: "Placing Troops",
       subtitle: "",
     };
   }
@@ -75,6 +79,101 @@ function roomHeaderCopy(phase: GamePhase | undefined): { kicker: string; title: 
 const CALLSIGN_STORAGE_KEY = "conqr.callsign";
 const LOBBY_COLOR_STORAGE_KEY = "conqr.lobbyColor";
 const MAX_CALLSIGN = 24;
+
+type ResumeMeta = { token: string; playerIndex: number };
+
+function resumeMetaStorageKey(roomId: string) {
+  return `conqr.resumeMeta.${roomId}`;
+}
+
+function readResumeMeta(roomId: string): ResumeMeta | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(resumeMetaStorageKey(roomId));
+    if (!raw) return null;
+    const data = JSON.parse(raw) as unknown;
+    if (!data || typeof data !== "object") return null;
+    const token = (data as { token?: unknown }).token;
+    const playerIndex = (data as { playerIndex?: unknown }).playerIndex;
+    if (typeof token !== "string" || token.length === 0) return null;
+    if (typeof playerIndex !== "number" || !Number.isFinite(playerIndex)) return null;
+    return { token, playerIndex: Math.floor(playerIndex) };
+  } catch {
+    return null;
+  }
+}
+
+function writeResumeMeta(roomId: string, meta: ResumeMeta) {
+  try {
+    window.localStorage.setItem(resumeMetaStorageKey(roomId), JSON.stringify(meta));
+  } catch {
+    /* ignore */
+  }
+}
+
+function clearResumeMeta(roomId: string) {
+  try {
+    window.localStorage.removeItem(resumeMetaStorageKey(roomId));
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Resolve current player row; during reconnect `connectionId` on the seat is empty until resume succeeds. */
+function resolveMySeat(
+  players: PlayerPublic[],
+  phase: GamePhase,
+  myConnectionId: string | null,
+  resumePlayerIndex: number | null
+): PlayerPublic | undefined {
+  if (phase === "lobby") {
+    return myConnectionId ? players.find((p) => p.connectionId === myConnectionId) : undefined;
+  }
+  if (myConnectionId) {
+    const byConn = players.find((p) => p.connectionId === myConnectionId);
+    if (byConn) return byConn;
+  }
+  if (resumePlayerIndex !== null) {
+    return players.find((p) => p.playerIndex === resumePlayerIndex);
+  }
+  return undefined;
+}
+
+function ReconnectGraceBanner({ players }: { players: PlayerPublic[] }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+  const disconnected = players.filter(
+    (p) => p.status === "disconnected" && p.reconnectDeadlineMs !== undefined
+  );
+  if (disconnected.length === 0) return null;
+  return (
+    <div
+      role="status"
+      className="rounded-xl border border-sky-500/35 bg-sky-950/45 px-4 py-3 text-sm text-sky-100 shadow-lg backdrop-blur-sm md:text-sm"
+    >
+      <div className="flex items-start gap-2">
+        <WifiOff className="mt-0.5 h-4 w-4 shrink-0 text-sky-400" aria-hidden />
+        <div className="min-w-0 flex-1">
+          <p className="font-semibold text-sky-50">Player reconnecting</p>
+          <ul className="mt-1.5 list-inside list-disc space-y-1 text-sky-200/95">
+            {disconnected.map((p) => {
+              const sec = Math.max(0, Math.ceil(((p.reconnectDeadlineMs ?? 0) - now) / 1000));
+              const name = p.displayName.trim() || `Player ${p.playerIndex + 1}`;
+              return (
+                <li key={p.playerIndex}>
+                  {name} — {sec}s left to rejoin
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 /** Six seats — matches `PLAYER_TERRITORY_FILLS` order. */
 const PLAYER_ACCENT = [
@@ -167,8 +266,19 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
   const [lobbySettingsDraft, setLobbySettingsDraft] = useState<GameLobbySettings>(DEFAULT_GAME_LOBBY_SETTINGS);
   const prefersReducedMotion = useReducedMotion();
   const socketRef = useRef<PartySocket | null>(null);
+  const resumeSentRef = useRef(false);
   const lobbyColorHydrated = useRef(false);
   const lobbySettingsDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [resumeMeta, setResumeMeta] = useState<ResumeMeta | null>(() => readResumeMeta(roomId));
+
+  useEffect(() => {
+    if (snapshot?.phase === "lobby") {
+      clearResumeMeta(roomId);
+      /* Sync stored token when host returns everyone to staging */
+      /* eslint-disable-next-line react-hooks/set-state-in-effect -- snapshot-driven reset */
+      setResumeMeta(null);
+    }
+  }, [snapshot?.phase, roomId]);
 
   const sendLobbyProfile = useCallback((name: string, colorIndex: number) => {
     const socket = socketRef.current;
@@ -255,6 +365,16 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
     const onMessage = (ev: MessageEvent) => {
       try {
         const data = JSON.parse(String(ev.data)) as ServerToClientMessage | Record<string, unknown>;
+        if (data?.type === "seatSecret") {
+          const token = (data as { resumeToken?: unknown }).resumeToken;
+          const playerIndex = (data as { playerIndex?: unknown }).playerIndex;
+          if (typeof token === "string" && token.length > 0 && typeof playerIndex === "number" && Number.isFinite(playerIndex)) {
+            const meta: ResumeMeta = { token, playerIndex: Math.floor(playerIndex) };
+            writeResumeMeta(roomId, meta);
+            setResumeMeta(meta);
+          }
+          return;
+        }
         if (data?.type === "assignedId" && typeof (data as { connectionId?: string }).connectionId === "string") {
           setMyConnectionId((data as { connectionId: string }).connectionId);
           return;
@@ -279,6 +399,7 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
     socket.addEventListener("message", onMessage);
 
     return () => {
+      resumeSentRef.current = false;
       socket.removeEventListener("open", onOpen);
       socket.removeEventListener("close", onClose);
       socket.removeEventListener("error", onError);
@@ -287,6 +408,33 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
       socketRef.current = null;
     };
   }, [host, roomId]);
+
+  useEffect(() => {
+    if (status !== "open" || !resumeMeta?.token) return;
+    if (!snapshot || snapshot.phase === "lobby") return;
+    if (resumeSentRef.current) return;
+    const socket = socketRef.current;
+    if (!socket || socket.readyState !== WebSocket.OPEN) return;
+    if (myConnectionId) {
+      const row = snapshot.players.find((p) => p.connectionId === myConnectionId);
+      if (row?.status === "active") {
+        resumeSentRef.current = true;
+        return;
+      }
+    }
+    socket.send(JSON.stringify({ type: "resumeSeat", resumeToken: resumeMeta.token }));
+    resumeSentRef.current = true;
+  }, [status, resumeMeta, snapshot, myConnectionId]);
+
+  const mySeat = useMemo(() => {
+    if (!snapshot) return undefined;
+    return resolveMySeat(
+      snapshot.players,
+      snapshot.phase,
+      myConnectionId,
+      resumeMeta?.playerIndex ?? null
+    );
+  }, [snapshot, myConnectionId, resumeMeta?.playerIndex]);
 
   useEffect(() => {
     if (snapshot?.phase !== "lobby") {
@@ -311,6 +459,7 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
     /* eslint-enable react-hooks/set-state-in-effect */
   }, [snapshot, myConnectionId]);
 
+  /* eslint-disable react-hooks/set-state-in-effect -- game-over overlay timing tied to phase */
   useEffect(() => {
     if (snapshot?.phase !== "ended") {
       setGameOverOverlayDismissed(false);
@@ -335,6 +484,7 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
     const t = window.setTimeout(() => setGameOverRevealAllowed(true), delayMs);
     return () => window.clearTimeout(t);
   }, [snapshot?.phase, snapshot?.revision, snapshot?.lastCombat, prefersReducedMotion]);
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   const applyCallsign = () => {
     const trimmed = callsignDraft.trim().slice(0, MAX_CALLSIGN);
@@ -343,23 +493,19 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
     sendLobbyProfile(trimmed.length > 0 ? trimmed : "", colorDraft);
   };
 
-  const copyInvite = async () => {
+  const copyInvite = () => {
     const url = typeof window !== "undefined" ? window.location.href : "";
-    try {
-      await navigator.clipboard.writeText(url);
-      setCopyDone(true);
-      window.setTimeout(() => setCopyDone(false), 2000);
-    } catch {
-      /* ignore */
-    }
+    void (async () => {
+      const ok = await copyTextToClipboard(url);
+      if (ok) {
+        setCopyDone(true);
+        window.setTimeout(() => setCopyDone(false), 2000);
+      }
+    })();
   };
 
   const playerCount = snapshot?.players.length ?? 0;
   const isLobby = snapshot?.phase === "lobby";
-  const mySeat =
-    snapshot && myConnectionId
-      ? snapshot.players.find((p) => p.connectionId === myConnectionId)
-      : undefined;
   const showEliminatedModal =
     Boolean(snapshot && snapshot.phase === "playing" && mySeat?.status === "eliminated") &&
     !eliminatedOverlayDismissed;
@@ -367,12 +513,16 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
     Boolean(snapshot && snapshot.phase === "ended") &&
     gameOverRevealAllowed &&
     !gameOverOverlayDismissed;
-  const isHost = snapshot && myConnectionId ? snapshot.hostConnectionId === myConnectionId : false;
+  const isHost = snapshot
+    ? isLobby
+      ? Boolean(myConnectionId && snapshot.hostConnectionId === myConnectionId)
+      : Boolean(mySeat && mySeat.playerIndex === 0)
+    : false;
   const viewerWonTheMatch =
     snapshot?.phase === "ended" &&
     typeof snapshot.winnerIndex === "number" &&
-    myConnectionId !== null &&
-    snapshot.players[snapshot.winnerIndex]?.connectionId === myConnectionId;
+    mySeat !== undefined &&
+    mySeat.playerIndex === snapshot.winnerIndex;
 
   const displayLobbySettings: GameLobbySettings = isHost
     ? lobbySettingsDraft
@@ -418,10 +568,12 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
       )}
 
       {snapshot && !isLobby && (
-        <div className="relative mx-auto w-full max-w-6xl">
+        <div className="relative mx-auto w-full max-w-6xl flex flex-col gap-4">
+          <ReconnectGraceBanner players={snapshot.players} />
           <GameBattleView
             snapshot={snapshot}
             myConnectionId={myConnectionId}
+            pendingResumePlayerIndex={resumeMeta?.playerIndex ?? null}
             socketRef={socketRef}
             suppressDiceOverlay={snapshot.phase === "ended" && gameOverRevealAllowed}
           />
@@ -908,6 +1060,8 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
                     {" · "}
                     {displayLobbySettings.setupPlacementsPerTurn} setup action
                     {displayLobbySettings.setupPlacementsPerTurn === 1 ? "" : "s"}/turn
+                    {" · "}
+                    turbo attack default {displayLobbySettings.turboAttackByDefault ? "on" : "off"}
                   </p>
                 </div>
               </div>
@@ -1018,6 +1172,47 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
                 </div>
               </div>
             )}
+          </div>
+
+          {/* Turbo attack default */}
+          <div className="rounded-xl border border-white/10 bg-slate-950/35 p-4 shadow-inner shadow-black/20 md:p-5">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex min-w-0 gap-3">
+                <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-500/10 text-amber-300/90">
+                  <Zap className="h-4 w-4" aria-hidden />
+                </div>
+                <div>
+                  <p className="font-medium text-slate-100">Turbo attack default</p>
+                  <p className="mt-0.5 text-sm text-slate-500">
+                    When on, attacks start in turbo (multi-roll) mode; turn off so everyone starts in classic
+                    single-roll until they enable turbo in the HUD.
+                  </p>
+                </div>
+              </div>
+              <label className="relative inline-flex cursor-pointer items-center gap-3 sm:shrink-0">
+                <span className="sr-only">Turbo attack on by default</span>
+                <input
+                  type="checkbox"
+                  className="peer sr-only"
+                  checked={displayLobbySettings.turboAttackByDefault}
+                  disabled={!isHost || status !== "open"}
+                  onChange={(e) => {
+                    const v = e.target.checked;
+                    setLobbySettingsDraft((s) => ({ ...s, turboAttackByDefault: v }));
+                    sendLobbyGameSettings({ turboAttackByDefault: v });
+                  }}
+                />
+                <span
+                  className="relative h-7 w-12 shrink-0 rounded-full border border-white/10 bg-slate-800 transition-colors peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-cyan-500/60 peer-disabled:cursor-not-allowed peer-disabled:opacity-50 peer-checked:border-amber-500/40 peer-checked:bg-amber-600/85 peer-checked:[&>span]:translate-x-[1.15rem]"
+                  aria-hidden
+                >
+                  <span className="pointer-events-none absolute left-0.5 top-0.5 block h-6 w-6 rounded-full bg-white shadow-sm transition-transform duration-200 ease-out" />
+                </span>
+                <span className="text-sm font-medium text-slate-300 tabular-nums" aria-hidden>
+                  {displayLobbySettings.turboAttackByDefault ? "On" : "Off"}
+                </span>
+              </label>
+            </div>
           </div>
 
           {/* Starting armies */}

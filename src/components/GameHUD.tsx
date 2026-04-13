@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
 import { Crosshair, Flag, Gauge, SkipForward, Swords } from "lucide-react";
 import { CONTINENT_DISPLAY_NAME, type ContinentId } from "@/data/risk-board";
 import { ReinforcementSpinWheel } from "@/components/reinforcement-spin-wheel";
+import { SpinBonusCaptureHud } from "@/components/RiskBoardMap";
 import type { ClientToServerMessage, RoomSnapshot } from "@/types/game-room";
 
 type Props = {
@@ -17,12 +17,17 @@ type Props = {
   fortifyFromId: string | null;
   attackUseTurbo: boolean;
   onAttackUseTurboChange: (v: boolean) => void;
+  /** Lifted from parent so HUD can mount in mobile dock without losing state. */
+  captureArmies: number;
+  onCaptureArmiesChange: (n: number) => void;
+  /** When true, omit chrome/header — used inside `MobileBattleDock`. */
+  embedded?: boolean;
 };
 
 const phaseLabel: Record<string, string> = {
   lobby: "Lobby",
   setupClaim: "Setup — place armies",
-  setupDeploy: "Setup — place reserves",
+  setupDeploy: "Placing Troops",
   playing: "Operations",
   ended: "Mission complete",
 };
@@ -37,9 +42,11 @@ export function GameHUD({
   fortifyFromId,
   attackUseTurbo,
   onAttackUseTurboChange,
+  captureArmies,
+  onCaptureArmiesChange,
+  embedded = false,
 }: Props) {
   const { phase, playing, setup, winnerIndex } = snapshot;
-  const [captureArmies, setCaptureArmies] = useState(1);
   const pc = playing?.pendingCapture;
   const captureMoveValue = pc
     ? Math.min(Math.max(captureArmies, pc.minMove), pc.maxMove)
@@ -62,68 +69,86 @@ export function GameHUD({
       : undefined;
 
   return (
-    <div className="flex flex-col gap-4 rounded-2xl border border-white/10 bg-slate-950/85 p-4 shadow-inner shadow-black/30 backdrop-blur-md max-md:p-5">
-      <div className="flex gap-3">
-        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-cyan-500/20 bg-cyan-500/10 text-cyan-300/90">
-          <Gauge className="h-5 w-5" aria-hidden />
-        </div>
-        <div className="min-w-0 flex-1">
-        <p className={`font-mono text-[10px] uppercase tracking-[0.22em] md:text-[10px] ${highlight}`}>
-          Current phase
-        </p>
-        <p className="mt-1 text-lg font-semibold tracking-tight text-slate-100">
-          {phaseLabel[phase] ?? phase}
-          {playing && (
-            <span className="ml-2 font-mono text-sm font-medium capitalize text-cyan-300/90 md:text-sm">
-              · {playing.subPhase}
-            </span>
-          )}
-        </p>
-        {(phase === "setupClaim" || phase === "setupDeploy") && (
-          <p className="mt-2 text-base leading-relaxed text-slate-400 md:text-sm">
-            Claim regions and place starting forces. The map stays in sync for everyone until live play begins.
-          </p>
-        )}
-        {winnerIndex !== null && winnerIndex !== undefined && phase === "ended" && (
-          <p className="mt-2 text-base text-emerald-400 md:text-sm">Victory: Player {winnerIndex + 1}</p>
-        )}
-        </div>
-      </div>
+    <div
+      className={
+        embedded
+          ? "flex flex-col gap-3"
+          : "flex flex-col gap-4 rounded-2xl border border-white/10 bg-slate-950/85 p-4 shadow-inner shadow-black/30 backdrop-blur-md max-md:p-5"
+      }
+    >
+      {embedded && (
+        <SpinBonusCaptureHud snapshot={snapshot} myPlayerIndex={myPlayerIndex ?? null} />
+      )}
 
-      {phase === "setupDeploy" && isMyTurn && setup?.reinforceDetail && typeof deployLeftSetup === "number" && (
-        <div className="rounded-xl border border-amber-500/25 bg-amber-500/[0.06] px-3 py-2 text-base text-slate-300 md:text-sm">
-          <p className="font-mono text-xs uppercase tracking-[0.2em] text-amber-200/80 md:text-[10px]">
-            Reserve grant (this phase)
-          </p>
-          <p className="mt-1">
-            Territories{" "}
-            <span className="font-mono text-slate-100">
-              max(2, ⌊owned÷3⌋) = {setup.reinforceDetail.fromTerritories}
-            </span>
-          </p>
-          {setup.reinforceDetail.continents.length > 0 ? (
-            <ul className="mt-1 list-inside list-disc text-slate-400">
-              {setup.reinforceDetail.continents.map((c) => (
-                <li key={c.id}>
-                  <span className="text-slate-200">{CONTINENT_DISPLAY_NAME[c.id as ContinentId] ?? c.id}</span>
-                  <span className="font-mono text-amber-200/90"> +{c.bonus}</span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="mt-1 text-slate-500">No full continents controlled yet.</p>
-          )}
-          <p className="mt-2 border-t border-white/10 pt-2 font-mono text-sm text-slate-400 md:text-xs">
-            Full grant{" "}
-            <span className="text-slate-100">
-              {setup.reinforceDetail.fromTerritories + setup.reinforceDetail.fromContinents}
-            </span>
-            {" · "}
-            left to place{" "}
-            <span className="text-amber-200">{deployLeftSetup}</span>
-          </p>
+      {!embedded && (
+        <div className="flex gap-3">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-cyan-500/20 bg-cyan-500/10 text-cyan-300/90">
+            <Gauge className="h-5 w-5" aria-hidden />
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className={`font-mono text-[10px] uppercase tracking-[0.22em] md:text-[10px] ${highlight}`}>
+              Current phase
+            </p>
+            <p className="mt-1 text-lg font-semibold tracking-tight text-slate-100">
+              {phaseLabel[phase] ?? phase}
+              {playing && (
+                <span className="ml-2 font-mono text-sm font-medium capitalize text-cyan-300/90 md:text-sm">
+                  · {playing.subPhase}
+                </span>
+              )}
+            </p>
+            {(phase === "setupClaim" || phase === "setupDeploy") && (
+              <p className="mt-2 text-base leading-relaxed text-slate-400 md:text-sm">
+                Claim regions and place starting forces. The map stays in sync for everyone until live play begins.
+              </p>
+            )}
+            {winnerIndex !== null && winnerIndex !== undefined && phase === "ended" && (
+              <p className="mt-2 text-base text-emerald-400 md:text-sm">Victory: Player {winnerIndex + 1}</p>
+            )}
+          </div>
         </div>
       )}
+
+      {phase === "setupDeploy" && isMyTurn && setup?.reinforceDetail && typeof deployLeftSetup === "number" &&
+        (embedded ? (
+          <div className="rounded-xl border border-amber-500/25 bg-amber-500/[0.06] px-3 py-3 text-center">
+            <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-amber-200/80">Troops to place</p>
+            <p className="mt-1 text-3xl font-bold tabular-nums text-amber-100">{deployLeftSetup}</p>
+          </div>
+        ) : (
+          <div className="rounded-xl border border-amber-500/25 bg-amber-500/[0.06] px-3 py-2 text-base text-slate-300 md:text-sm">
+            <p className="font-mono text-xs uppercase tracking-[0.2em] text-amber-200/80 md:text-[10px]">
+              Reserve grant (this phase)
+            </p>
+            <p className="mt-1">
+              Territories{" "}
+              <span className="font-mono text-slate-100">
+                max(2, ⌊owned÷3⌋) = {setup.reinforceDetail.fromTerritories}
+              </span>
+            </p>
+            {setup.reinforceDetail.continents.length > 0 ? (
+              <ul className="mt-1 list-inside list-disc text-slate-400">
+                {setup.reinforceDetail.continents.map((c) => (
+                  <li key={c.id}>
+                    <span className="text-slate-200">{CONTINENT_DISPLAY_NAME[c.id as ContinentId] ?? c.id}</span>
+                    <span className="font-mono text-amber-200/90"> +{c.bonus}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-1 text-slate-500">No full continents controlled yet.</p>
+            )}
+            <p className="mt-2 border-t border-white/10 pt-2 font-mono text-sm text-slate-400 md:text-xs">
+              Full grant{" "}
+              <span className="text-slate-100">
+                {setup.reinforceDetail.fromTerritories + setup.reinforceDetail.fromContinents}
+              </span>
+              {" · "}
+              left to place{" "}
+              <span className="text-amber-200">{deployLeftSetup}</span>
+            </p>
+          </div>
+        ))}
 
       {phase === "playing" &&
         playing &&
@@ -142,51 +167,69 @@ export function GameHUD({
         (playing.subPhase === "reinforce" || playing.subPhase === "spin") &&
         isMyTurn && (
           <div className="flex flex-col gap-3">
-            {playing.reinforceDetail && (
-              <div className="rounded-xl border border-amber-500/25 bg-amber-500/[0.06] px-3 py-2 text-base text-slate-300 md:text-sm">
-                <p className="font-mono text-xs uppercase tracking-[0.2em] text-amber-200/80 md:text-[10px]">
-                  Reinforcement grant
+            {playing.reinforceDetail &&
+              (embedded ? (
+                <div className="rounded-xl border border-amber-500/25 bg-amber-500/[0.06] px-3 py-3 text-center">
+                  <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-amber-200/80">
+                    Troops available to deploy
+                  </p>
+                  <p className="mt-1 text-3xl font-bold tabular-nums text-amber-100">
+                    {playing.reinforcementsRemaining}
+                  </p>
+                </div>
+              ) : (
+                <div className="rounded-xl border border-amber-500/25 bg-amber-500/[0.06] px-3 py-2 text-base text-slate-300 md:text-sm">
+                  <p className="font-mono text-xs uppercase tracking-[0.2em] text-amber-200/80 md:text-[10px]">
+                    Reinforcement grant
+                  </p>
+                  <p className="mt-1">
+                    Territories{" "}
+                    <span className="font-mono text-slate-100">
+                      max(2, ⌊owned÷3⌋) = {playing.reinforceDetail.fromTerritories}
+                    </span>
+                  </p>
+                  {playing.reinforceDetail.continents.length > 0 ? (
+                    <ul className="mt-1 list-inside list-disc text-slate-400">
+                      {playing.reinforceDetail.continents.map((c) => (
+                        <li key={c.id}>
+                          <span className="text-slate-200">{CONTINENT_DISPLAY_NAME[c.id as ContinentId] ?? c.id}</span>
+                          <span className="font-mono text-amber-200/90"> +{c.bonus}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="mt-1 text-slate-500">No full continents controlled.</p>
+                  )}
+                  <p className="mt-2 border-t border-white/10 pt-2 font-mono text-sm text-slate-400 md:text-xs">
+                    Full grant{" "}
+                    <span className="text-slate-100">
+                      {playing.reinforceDetail.fromTerritories + playing.reinforceDetail.fromContinents}
+                    </span>
+                    {" · "}
+                    remaining{" "}
+                    <span className="text-amber-200">{playing.reinforcementsRemaining}</span>
+                  </p>
+                </div>
+              ))}
+            {playing.subPhase === "reinforce" &&
+              (embedded ? (
+                <p className="text-sm text-slate-400">
+                  Tap your regions — <span className="font-mono font-semibold text-emerald-400">1</span> army per tap.
                 </p>
-                <p className="mt-1">
-                  Territories{" "}
-                  <span className="font-mono text-slate-100">
-                    max(2, ⌊owned÷3⌋) = {playing.reinforceDetail.fromTerritories}
-                  </span>
+              ) : (
+                <p className="text-base text-slate-400 md:text-sm">
+                  Tap one of your regions — each tap places <span className="font-mono font-semibold text-emerald-400">1</span>{" "}
+                  army there until your grant is spent.
                 </p>
-                {playing.reinforceDetail.continents.length > 0 ? (
-                  <ul className="mt-1 list-inside list-disc text-slate-400">
-                    {playing.reinforceDetail.continents.map((c) => (
-                      <li key={c.id}>
-                        <span className="text-slate-200">{CONTINENT_DISPLAY_NAME[c.id as ContinentId] ?? c.id}</span>
-                        <span className="font-mono text-amber-200/90"> +{c.bonus}</span>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="mt-1 text-slate-500">No full continents controlled.</p>
-                )}
-                <p className="mt-2 border-t border-white/10 pt-2 font-mono text-sm text-slate-400 md:text-xs">
-                  Full grant{" "}
-                  <span className="text-slate-100">
-                    {playing.reinforceDetail.fromTerritories + playing.reinforceDetail.fromContinents}
-                  </span>
-                  {" · "}
-                  remaining{" "}
-                  <span className="text-amber-200">{playing.reinforcementsRemaining}</span>
+              ))}
+            {playing.subPhase === "spin" &&
+              (embedded ? (
+                <p className="text-sm text-slate-500">Spin the wheel to continue.</p>
+              ) : (
+                <p className="text-base text-slate-500 md:text-sm">
+                  Resolve the wheel to unlock reinforcement placement.
                 </p>
-              </div>
-            )}
-            {playing.subPhase === "reinforce" && (
-              <p className="text-base text-slate-400 md:text-sm">
-                Tap one of your regions — each tap places <span className="font-mono font-semibold text-emerald-400">1</span>{" "}
-                army there until your grant is spent.
-              </p>
-            )}
-            {playing.subPhase === "spin" && (
-              <p className="text-base text-slate-500 md:text-sm">
-                Resolve the wheel to unlock reinforcement placement.
-              </p>
-            )}
+              ))}
           </div>
         )}
 
@@ -208,7 +251,7 @@ export function GameHUD({
               min={pc.minMove}
               max={pc.maxMove}
               value={captureMoveValue}
-              onChange={(e) => setCaptureArmies(Number(e.target.value))}
+              onChange={(e) => onCaptureArmiesChange(Number(e.target.value))}
               className="min-h-12 flex-1 accent-rose-500 md:min-h-11"
             />
             <span className="font-mono text-base text-rose-200 md:text-sm">{captureMoveValue}</span>

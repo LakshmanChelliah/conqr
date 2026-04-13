@@ -30,15 +30,29 @@ function send(socketRef: React.RefObject<PartySocket | null>, msg: ClientToServe
 type Props = {
   snapshot: RoomSnapshot;
   myConnectionId: string | null;
+  pendingResumePlayerIndex?: number | null;
   socketRef: React.RefObject<PartySocket | null>;
 };
 
-export function InGameSquadRoster({ snapshot, myConnectionId, socketRef }: Props) {
+export function InGameSquadRoster({
+  snapshot,
+  myConnectionId,
+  pendingResumePlayerIndex = null,
+  socketRef,
+}: Props) {
   const [confirmForfeit, setConfirmForfeit] = useState(false);
-  const { players, hostConnectionId, phase } = snapshot;
+  const { players, phase } = snapshot;
 
-  const mySeat =
-    myConnectionId !== null ? players.find((p) => p.connectionId === myConnectionId) : undefined;
+  const mySeat = (() => {
+    if (myConnectionId) {
+      const byConn = players.find((p) => p.connectionId === myConnectionId);
+      if (byConn) return byConn;
+    }
+    if (pendingResumePlayerIndex !== null && pendingResumePlayerIndex !== undefined) {
+      return players.find((p) => p.playerIndex === pendingResumePlayerIndex);
+    }
+    return undefined;
+  })();
   const canForfeit =
     phase !== "lobby" &&
     phase !== "ended" &&
@@ -74,13 +88,22 @@ export function InGameSquadRoster({ snapshot, myConnectionId, socketRef }: Props
         </div>
         <ul className="mt-4 flex flex-col gap-3">
           {players.map((p) => {
-            const isYou = myConnectionId !== null && p.connectionId === myConnectionId;
-            const isHost = hostConnectionId === p.connectionId;
+            const isYou =
+              (myConnectionId !== null && p.connectionId === myConnectionId) ||
+              (pendingResumePlayerIndex !== null && pendingResumePlayerIndex === p.playerIndex);
+            /** Match host seat — join order host is always player index 0 after start. */
+            const isHost = p.playerIndex === 0;
             const label = p.displayName.length > 0 ? p.displayName : isYou ? "Set your callsign" : "Recruit";
             const badge = p.displayName.length > 0 ? p.displayName : isYou ? "?" : "R";
             const accent = PLAYER_ACCENT[p.colorIndex % PLAYER_ACCENT.length];
             const statusLabel =
-              p.status === "eliminated" ? "Eliminated" : p.status === "forfeited" ? "Forfeited" : "Active";
+              p.status === "eliminated"
+                ? "Eliminated"
+                : p.status === "forfeited"
+                  ? "Forfeited"
+                  : p.status === "disconnected"
+                    ? "Reconnecting"
+                    : "Active";
             return (
               <li
                 key={p.connectionId || `seat-${p.playerIndex}`}

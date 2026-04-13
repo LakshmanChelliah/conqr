@@ -3,7 +3,9 @@ import {
   applyForfeitEffects,
   applyGameMessage,
   emptyTerritoryState,
-  markPlayerForfeited,
+  markPlayerForfeitedAtPlayerIndex,
+  markPlayerDisconnected,
+  resumeSeatByToken,
   sessionToSnapshot,
   tryStartGame,
   type GameSession,
@@ -12,6 +14,7 @@ import {
 import {
   DEFAULT_GAME_LOBBY_SETTINGS,
   mergeGameLobbySettings,
+  RECONNECT_GRACE_MS,
   type ClientToServerMessage,
   type GameLobbySettings,
   type PlayerPublic,
@@ -29,6 +32,8 @@ function sanitizeLobbySettings(s: GameLobbySettings): GameLobbySettings {
     territoriesPerSpinBonus: clamp(s.territoriesPerSpinBonus, 1, 10),
     startingArmiesPerPlayer: clamp(s.startingArmiesPerPlayer, 1, 99),
     setupPlacementsPerTurn: clamp(s.setupPlacementsPerTurn, 1, 10),
+    /** Default true when omitted (older persisted snapshots). */
+    turboAttackByDefault: s.turboAttackByDefault !== false,
   };
 }
 
@@ -141,6 +146,12 @@ function parseClientMessage(raw: string): ClientToServerMessage | null {
     if (t === "resolveBonusSpin") return { type: "resolveBonusSpin" };
     if (t === "returnToLobby") return { type: "returnToLobby" };
     if (t === "forfeit") return { type: "forfeit" };
+    if (t === "resumeSeat") {
+      const resumeToken = (data as { resumeToken?: unknown }).resumeToken;
+      return typeof resumeToken === "string"
+        ? { type: "resumeSeat", resumeToken }
+        : null;
+    }
     return null;
   } catch {
     return null;
@@ -202,6 +213,22 @@ export default class Server implements Party.Server {
     this.room.broadcast(JSON.stringify(msg));
   }
 
+  /** One alarm per room; earliest reconnect deadline schedules the next wake. */
+  private async scheduleReconnectAlarm() {
+    if (!this.gameSession) {
+      await this.room.storage.deleteAlarm();
+      return;
+    }
+    const deadlines = this.gameSession.players
+      .filter((p) => p.status === "disconnected" && p.reconnectDeadlineMs != null)
+      .map((p) => p.reconnectDeadlineMs!);
+    if (deadlines.length === 0) {
+      await this.room.storage.deleteAlarm();
+      return;
+    }
+    await this.room.storage.setAlarm(Math.min(...deadlines));
+  }
+
   onConnect(conn: Party.Connection) {
     if (!this.gameSession) {
       this.lobby.set(conn.id, {
@@ -221,7 +248,7 @@ export default class Server implements Party.Server {
     this.broadcastSnapshot();
   }
 
-  onClose(conn: Party.Connection) {
+  async onClose(conn: Party.Connection) {
     if (!this.gameSession) {
       this.lobby.delete(conn.id);
       this.syncHostFromLobby();
@@ -231,15 +258,44 @@ export default class Server implements Party.Server {
     }
 
     const victim = this.gameSession.players.find((p) => p.connectionId === conn.id);
-    if (victim) {
-      const s = markPlayerForfeited(this.gameSession, conn.id);
-      this.gameSession = applyForfeitEffects(s, victim.playerIndex);
-      console.warn("[risk] player disconnected; marked forfeited", victim.playerIndex);
+    if (victim && victim.status === "active") {
+      const deadline = Date.now() + RECONNECT_GRACE_MS;
+      const next = markPlayerDisconnected(this.gameSession, conn.id, deadline);
+      if (next) {
+        this.gameSession = next;
+        console.warn("[risk] player disconnected; reconnect grace", victim.playerIndex, deadline);
+      }
+    } else if (victim) {
+      console.warn("[risk] disconnect (non-active seat)", victim.playerIndex);
     } else {
       console.warn("[risk] disconnect (spectator or unknown connection)");
     }
     this.bump();
     this.broadcastSnapshot();
+    await this.scheduleReconnectAlarm();
+  }
+
+  async onAlarm() {
+    if (!this.gameSession) return;
+    const now = Date.now();
+    const expired = this.gameSession.players
+      .filter((p) => p.status === "disconnected" && (p.reconnectDeadlineMs ?? 0) <= now)
+      .sort((a, b) => a.playerIndex - b.playerIndex);
+    if (expired.length === 0) {
+      await this.scheduleReconnectAlarm();
+      return;
+    }
+    let s = this.gameSession;
+    for (const p of expired) {
+      let next = markPlayerForfeitedAtPlayerIndex(s, p.playerIndex);
+      next = applyForfeitEffects(next, p.playerIndex);
+      s = next;
+      console.warn("[risk] reconnect grace expired; forfeited", p.playerIndex);
+    }
+    this.gameSession = s;
+    this.bump();
+    this.broadcastSnapshot();
+    await this.scheduleReconnectAlarm();
   }
 
   onMessage(message: string, sender: Party.Connection) {
@@ -308,6 +364,17 @@ export default class Server implements Party.Server {
       this.lobby.clear();
       this.bump();
       this.broadcastSnapshot();
+      for (const p of this.gameSession.players) {
+        if (!p.connectionId) continue;
+        const conn = [...this.room.getConnections()].find((c) => c.id === p.connectionId);
+        if (!conn) continue;
+        const secret: ServerToClientMessage = {
+          type: "seatSecret",
+          resumeToken: p.resumeToken,
+          playerIndex: p.playerIndex,
+        };
+        conn.send(JSON.stringify(secret));
+      }
       return;
     }
 
@@ -340,7 +407,27 @@ export default class Server implements Party.Server {
       return;
     }
 
-    if (!this.gameSession) return;
+    if (!this.gameSession) {
+      if (parsed.type === "resumeSeat") {
+        const rej: ServerToClientMessage = { type: "actionRejected", reason: "No match in progress." };
+        sender.send(JSON.stringify(rej));
+      }
+      return;
+    }
+
+    if (parsed.type === "resumeSeat") {
+      const result = resumeSeatByToken(this.gameSession, sender.id, parsed.resumeToken);
+      if (!result.ok) {
+        const rej: ServerToClientMessage = { type: "actionRejected", reason: result.reason };
+        sender.send(JSON.stringify(rej));
+        return;
+      }
+      this.gameSession = result.session;
+      this.bump();
+      this.broadcastSnapshot();
+      void this.scheduleReconnectAlarm();
+      return;
+    }
 
     const result = applyGameMessage(this.gameSession, sender.id, parsed);
     if (!result.ok) {

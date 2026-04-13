@@ -1,6 +1,6 @@
 export type GamePhase = "lobby" | "setupClaim" | "setupDeploy" | "playing" | "ended";
 
-export type PlayerStatus = "active" | "forfeited" | "eliminated";
+export type PlayerStatus = "active" | "disconnected" | "forfeited" | "eliminated";
 
 /** Authoritative player row — order in array is join order; playerIndex is stable seat. */
 export type PlayerPublic = {
@@ -14,6 +14,8 @@ export type PlayerPublic = {
   profileApplied: boolean;
   /** Set when eliminated during play; used for end-game standings ordering. */
   eliminatedAt?: number;
+  /** Server time (ms) when reconnect grace ends; only when status is disconnected. */
+  reconnectDeadlineMs?: number;
 };
 
 /** ownerIndex -1 = unclaimed (during setup until the map is full). */
@@ -69,6 +71,11 @@ export type GameLobbySettings = {
   startingArmiesPerPlayer: number;
   /** During setup claim: placements before the turn passes to the next player. */
   setupPlacementsPerTurn: number;
+  /**
+   * When true (default), the attack HUD starts with turbo (multi-roll) enabled; players can still toggle.
+   * Set false for classic single-roll until each player turns turbo on.
+   */
+  turboAttackByDefault: boolean;
 };
 
 /** Applied rules for the current match (subset of lobby settings, normalized names). */
@@ -77,6 +84,7 @@ export type GameRules = {
   spinBonusCapturesRequired: number;
   startingArmiesPerPlayer: number;
   setupPlacementsPerTurn: number;
+  turboAttackByDefault: boolean;
 };
 
 export const DEFAULT_GAME_LOBBY_SETTINGS: GameLobbySettings = {
@@ -84,7 +92,11 @@ export const DEFAULT_GAME_LOBBY_SETTINGS: GameLobbySettings = {
   territoriesPerSpinBonus: 1,
   startingArmiesPerPlayer: 8,
   setupPlacementsPerTurn: 1,
+  turboAttackByDefault: true,
 };
+
+/** Grace period for disconnected players to reconnect before forfeit. */
+export const RECONNECT_GRACE_MS = 30_000;
 
 export function lobbySettingsToGameRules(settings: GameLobbySettings): GameRules {
   return {
@@ -92,6 +104,7 @@ export function lobbySettingsToGameRules(settings: GameLobbySettings): GameRules
     spinBonusCapturesRequired: settings.territoriesPerSpinBonus,
     startingArmiesPerPlayer: settings.startingArmiesPerPlayer,
     setupPlacementsPerTurn: settings.setupPlacementsPerTurn,
+    turboAttackByDefault: settings.turboAttackByDefault,
   };
 }
 
@@ -104,6 +117,7 @@ export function mergeGameLobbySettings(
     territoriesPerSpinBonus: partial.territoriesPerSpinBonus ?? current.territoriesPerSpinBonus,
     startingArmiesPerPlayer: partial.startingArmiesPerPlayer ?? current.startingArmiesPerPlayer,
     setupPlacementsPerTurn: partial.setupPlacementsPerTurn ?? current.setupPlacementsPerTurn,
+    turboAttackByDefault: partial.turboAttackByDefault ?? current.turboAttackByDefault,
   };
 }
 
@@ -176,12 +190,16 @@ export type ClientToServerMessage =
   /** Host only: clear match and return everyone to lobby. */
   | { type: "returnToLobby" }
   /** Surrender the current match; connection stays open for spectating. */
-  | { type: "forfeit" };
+  | { type: "forfeit" }
+  /** Reclaim seat after disconnect using token from seatSecret (in-match). */
+  | { type: "resumeSeat"; resumeToken: string };
 
 export type ServerToClientMessage =
   | { type: "snapshot"; snapshot: RoomSnapshot }
   | { type: "assignedId"; connectionId: string }
-  | { type: "actionRejected"; reason: string };
+  | { type: "actionRejected"; reason: string }
+  /** Unicast only — never broadcast; used to persist reconnect token client-side. */
+  | { type: "seatSecret"; resumeToken: string; playerIndex: number };
 
 /** @deprecated Use PlayerPublic — kept for gradual migration */
 export type RoomPlayerStub = Pick<PlayerPublic, "connectionId" | "connectedAt" | "displayName">;
