@@ -1,0 +1,1224 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import PartySocket from "partysocket";
+import { motion, useReducedMotion } from "framer-motion";
+import {
+  Check,
+  ChevronDown,
+  CircleSlash,
+  Copy,
+  Eye,
+  Hash,
+  Loader2,
+  Palette,
+  Play,
+  Radio,
+  Settings2,
+  Shield,
+  Sparkles,
+  Trophy,
+  User,
+  Users,
+} from "lucide-react";
+import ConfettiExplosion from "react-confetti-explosion";
+import { GameBattleView } from "@/components/game-battle-view";
+import { GAME_OVER_MODAL_BUFFER_MS, combatDiceFeedbackDelayMs } from "@/lib/combat-dice-timing";
+import { PLAYER_TERRITORY_FILLS } from "@/lib/player-colors";
+import {
+  DEFAULT_GAME_LOBBY_SETTINGS,
+  type GameLobbySettings,
+  type GamePhase,
+  type RoomSnapshot,
+  type ServerToClientMessage,
+} from "@/types/game-room";
+
+function roomHeaderCopy(phase: GamePhase | undefined): { kicker: string; title: string; subtitle: string } {
+  if (!phase || phase === "lobby") {
+    return {
+      kicker: "Staging area",
+      title: "Operations room",
+      subtitle:
+        "Invite your squad with the room link, pick your callsign and color, then the host starts when everyone is ready.",
+    };
+  }
+  if (phase === "ended") {
+    return {
+      kicker: "After action",
+      title: "Debrief",
+      subtitle: "Review standings or have the host return everyone to the staging area.",
+    };
+  }
+  if (phase === "playing") {
+    return {
+      kicker: "Live theater",
+      title: "Tactical operations",
+      subtitle:
+        "Reinforce, attack, and fortify on the map. Turn order is enforced — only the active commander may act.",
+    };
+  }
+  if (phase === "setupDeploy") {
+    return {
+      kicker: "Deployment",
+      title: "Setup — place reserves",
+      subtitle: "",
+    };
+  }
+  return {
+    kicker: "Deployment",
+    title: "Setup — place armies",
+    subtitle: "",
+  };
+}
+
+const CALLSIGN_STORAGE_KEY = "conqr.callsign";
+const LOBBY_COLOR_STORAGE_KEY = "conqr.lobbyColor";
+const MAX_CALLSIGN = 24;
+
+/** Six seats — matches `PLAYER_TERRITORY_FILLS` order. */
+const PLAYER_ACCENT = [
+  "border-cyan-500/35 bg-cyan-500/5 text-cyan-100 shadow-[inset_0_0_0_1px_rgba(34,211,238,0.12)]",
+  "border-violet-500/35 bg-violet-500/5 text-violet-100 shadow-[inset_0_0_0_1px_rgba(139,92,246,0.12)]",
+  "border-emerald-500/35 bg-emerald-500/5 text-emerald-100 shadow-[inset_0_0_0_1px_rgba(52,211,153,0.12)]",
+  "border-rose-500/35 bg-rose-500/5 text-rose-100 shadow-[inset_0_0_0_1px_rgba(251,113,133,0.12)]",
+  "border-amber-500/35 bg-amber-500/5 text-amber-100 shadow-[inset_0_0_0_1px_rgba(251,191,36,0.12)]",
+  "border-sky-500/35 bg-sky-500/5 text-sky-100 shadow-[inset_0_0_0_1px_rgba(96,165,250,0.12)]",
+];
+
+function getPartyHost(): string | null {
+  const h = process.env.NEXT_PUBLIC_PARTYKIT_HOST?.trim();
+  return h && h.length > 0 ? h : null;
+}
+
+function readStoredCallsign(): string {
+  if (typeof window === "undefined") return "";
+  try {
+    return window.localStorage.getItem(CALLSIGN_STORAGE_KEY)?.trim() ?? "";
+  } catch {
+    return "";
+  }
+}
+
+function writeStoredCallsign(name: string) {
+  try {
+    window.localStorage.setItem(CALLSIGN_STORAGE_KEY, name);
+  } catch {
+    /* ignore */
+  }
+}
+
+function readStoredLobbyColor(): number | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const v = window.localStorage.getItem(LOBBY_COLOR_STORAGE_KEY);
+    if (v === null) return null;
+    const n = parseInt(v, 10);
+    if (Number.isFinite(n) && n >= 0 && n <= 5) return n;
+  } catch {
+    /* ignore */
+  }
+  return null;
+}
+
+function writeStoredLobbyColor(index: number) {
+  try {
+    window.localStorage.setItem(LOBBY_COLOR_STORAGE_KEY, String(((index % 6) + 6) % 6));
+  } catch {
+    /* ignore */
+  }
+}
+
+function MissingHost() {
+  return (
+    <div className="rounded-xl border border-red-500/30 bg-red-950/40 p-6 text-base text-red-200 backdrop-blur-md md:text-sm">
+      Set <code className="font-mono text-red-100">NEXT_PUBLIC_PARTYKIT_HOST</code> in{" "}
+      <code className="font-mono text-red-100">.env.local</code> (see{" "}
+      <code className="font-mono text-red-100">.env.example</code>).
+    </div>
+  );
+}
+
+function shortRoomCode(roomId: string): string {
+  const cleaned = roomId.replace(/-/g, "");
+  return cleaned.slice(0, 8).toUpperCase();
+}
+
+function initials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "?";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
+function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
+  const [snapshot, setSnapshot] = useState<RoomSnapshot | null>(null);
+  const [myConnectionId, setMyConnectionId] = useState<string | null>(null);
+  const [status, setStatus] = useState<"connecting" | "open" | "closed" | "error">("connecting");
+  const [error, setError] = useState<string | null>(null);
+  const [callsignDraft, setCallsignDraft] = useState(() => readStoredCallsign());
+  const [colorDraft, setColorDraft] = useState(0);
+  const [colorModalOpen, setColorModalOpen] = useState(false);
+  const [copyDone, setCopyDone] = useState(false);
+  const [actionHint, setActionHint] = useState<string | null>(null);
+  const [eliminatedOverlayDismissed, setEliminatedOverlayDismissed] = useState(false);
+  const [gameOverOverlayDismissed, setGameOverOverlayDismissed] = useState(false);
+  const [gameOverRevealAllowed, setGameOverRevealAllowed] = useState(false);
+  const [lobbySettingsDraft, setLobbySettingsDraft] = useState<GameLobbySettings>(DEFAULT_GAME_LOBBY_SETTINGS);
+  const prefersReducedMotion = useReducedMotion();
+  const socketRef = useRef<PartySocket | null>(null);
+  const lobbyColorHydrated = useRef(false);
+  const lobbySettingsDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const sendLobbyProfile = useCallback((name: string, colorIndex: number) => {
+    const socket = socketRef.current;
+    if (!socket || socket.readyState !== WebSocket.OPEN) return;
+    socket.send(
+      JSON.stringify({
+        type: "setLobbyProfile",
+        name,
+        colorIndex: ((colorIndex % 6) + 6) % 6,
+      })
+    );
+  }, []);
+
+  const sendStartGame = useCallback(() => {
+    const socket = socketRef.current;
+    if (!socket || socket.readyState !== WebSocket.OPEN) return;
+    socket.send(JSON.stringify({ type: "startGame" }));
+  }, []);
+
+  const sendReturnToLobby = useCallback(() => {
+    const socket = socketRef.current;
+    if (!socket || socket.readyState !== WebSocket.OPEN) return;
+    socket.send(JSON.stringify({ type: "returnToLobby" }));
+  }, []);
+
+  const sendLobbyGameSettings = useCallback((partial: Partial<GameLobbySettings>) => {
+    const socket = socketRef.current;
+    if (!socket || socket.readyState !== WebSocket.OPEN) return;
+    socket.send(JSON.stringify({ type: "setLobbyGameSettings", settings: partial }));
+  }, []);
+
+  const queueLobbyNumericSettings = useCallback(
+    (partial: Partial<GameLobbySettings>) => {
+      if (lobbySettingsDebounceRef.current) clearTimeout(lobbySettingsDebounceRef.current);
+      lobbySettingsDebounceRef.current = setTimeout(() => {
+        lobbySettingsDebounceRef.current = null;
+        sendLobbyGameSettings(partial);
+      }, 400);
+    },
+    [sendLobbyGameSettings]
+  );
+
+  useEffect(() => {
+    if (snapshot?.phase === "lobby") {
+      /* eslint-disable react-hooks/set-state-in-effect -- reset overlays when re-entering lobby */
+      setEliminatedOverlayDismissed(false);
+      setGameOverOverlayDismissed(false);
+      /* eslint-enable react-hooks/set-state-in-effect */
+    }
+  }, [snapshot?.phase]);
+
+  useEffect(() => {
+    if (snapshot?.phase === "lobby" && snapshot.lobbyGameSettings) {
+      // Mirror authoritative PartyKit snapshot (host echo + other clients).
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- external snapshot sync
+      setLobbySettingsDraft(snapshot.lobbyGameSettings);
+    }
+  }, [snapshot?.phase, snapshot?.revision, snapshot?.lobbyGameSettings]);
+
+  useEffect(() => {
+    return () => {
+      if (lobbySettingsDebounceRef.current) clearTimeout(lobbySettingsDebounceRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    const socket = new PartySocket({
+      host,
+      room: roomId,
+    });
+    socketRef.current = socket;
+
+    const onOpen = () => {
+      setStatus("open");
+    };
+    const onClose = () => {
+      setStatus("closed");
+    };
+    const onError = () => {
+      setStatus("error");
+      setError("Connection lost — check PartyKit is running.");
+    };
+
+    const onMessage = (ev: MessageEvent) => {
+      try {
+        const data = JSON.parse(String(ev.data)) as ServerToClientMessage | Record<string, unknown>;
+        if (data?.type === "assignedId" && typeof (data as { connectionId?: string }).connectionId === "string") {
+          setMyConnectionId((data as { connectionId: string }).connectionId);
+          return;
+        }
+        if (data?.type === "actionRejected" && typeof (data as { reason?: string }).reason === "string") {
+          const reason = (data as { reason: string }).reason;
+          setActionHint(reason);
+          window.setTimeout(() => setActionHint(null), 5000);
+          return;
+        }
+        if (data?.type === "snapshot" && (data as { snapshot?: RoomSnapshot }).snapshot) {
+          setSnapshot((data as { snapshot: RoomSnapshot }).snapshot);
+        }
+      } catch {
+        /* ignore */
+      }
+    };
+
+    socket.addEventListener("open", onOpen);
+    socket.addEventListener("close", onClose);
+    socket.addEventListener("error", onError);
+    socket.addEventListener("message", onMessage);
+
+    return () => {
+      socket.removeEventListener("open", onOpen);
+      socket.removeEventListener("close", onClose);
+      socket.removeEventListener("error", onError);
+      socket.removeEventListener("message", onMessage);
+      socket.close();
+      socketRef.current = null;
+    };
+  }, [host, roomId]);
+
+  useEffect(() => {
+    if (snapshot?.phase !== "lobby") {
+      lobbyColorHydrated.current = false;
+    }
+  }, [snapshot?.phase]);
+
+  /** Lobby: sync color from server when confirmed; otherwise default once from storage or seat. */
+  useEffect(() => {
+    if (snapshot?.phase !== "lobby" || !myConnectionId || !snapshot) return;
+    const me = snapshot.players.find((p) => p.connectionId === myConnectionId);
+    if (!me) return;
+    /* eslint-disable react-hooks/set-state-in-effect -- sync draft from snapshot / storage */
+    if (me.profileApplied) {
+      setColorDraft(me.colorIndex);
+      return;
+    }
+    if (lobbyColorHydrated.current) return;
+    lobbyColorHydrated.current = true;
+    const stored = readStoredLobbyColor();
+    setColorDraft(stored !== null ? stored : me.playerIndex % 6);
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, [snapshot, myConnectionId]);
+
+  useEffect(() => {
+    if (snapshot?.phase !== "ended") {
+      setGameOverOverlayDismissed(false);
+      setGameOverRevealAllowed(false);
+    }
+  }, [snapshot?.phase]);
+
+  useEffect(() => {
+    if (snapshot?.phase !== "ended") {
+      return;
+    }
+
+    const lc = snapshot.lastCombat;
+    const hasDice = Boolean(lc && lc.attackerRolls.length > 0);
+    const delayMs = hasDice
+      ? combatDiceFeedbackDelayMs(lc!, prefersReducedMotion ?? null) + GAME_OVER_MODAL_BUFFER_MS
+      : prefersReducedMotion
+        ? 300
+        : 900;
+
+    setGameOverRevealAllowed(false);
+    const t = window.setTimeout(() => setGameOverRevealAllowed(true), delayMs);
+    return () => window.clearTimeout(t);
+  }, [snapshot?.phase, snapshot?.revision, snapshot?.lastCombat, prefersReducedMotion]);
+
+  const applyCallsign = () => {
+    const trimmed = callsignDraft.trim().slice(0, MAX_CALLSIGN);
+    writeStoredCallsign(trimmed);
+    writeStoredLobbyColor(colorDraft);
+    sendLobbyProfile(trimmed.length > 0 ? trimmed : "", colorDraft);
+  };
+
+  const copyInvite = async () => {
+    const url = typeof window !== "undefined" ? window.location.href : "";
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopyDone(true);
+      window.setTimeout(() => setCopyDone(false), 2000);
+    } catch {
+      /* ignore */
+    }
+  };
+
+  const playerCount = snapshot?.players.length ?? 0;
+  const isLobby = snapshot?.phase === "lobby";
+  const mySeat =
+    snapshot && myConnectionId
+      ? snapshot.players.find((p) => p.connectionId === myConnectionId)
+      : undefined;
+  const showEliminatedModal =
+    Boolean(snapshot && snapshot.phase === "playing" && mySeat?.status === "eliminated") &&
+    !eliminatedOverlayDismissed;
+  const showGameOverModal =
+    Boolean(snapshot && snapshot.phase === "ended") &&
+    gameOverRevealAllowed &&
+    !gameOverOverlayDismissed;
+  const isHost = snapshot && myConnectionId ? snapshot.hostConnectionId === myConnectionId : false;
+  const viewerWonTheMatch =
+    snapshot?.phase === "ended" &&
+    typeof snapshot.winnerIndex === "number" &&
+    myConnectionId !== null &&
+    snapshot.players[snapshot.winnerIndex]?.connectionId === myConnectionId;
+
+  const displayLobbySettings: GameLobbySettings = isHost
+    ? lobbySettingsDraft
+    : (snapshot?.lobbyGameSettings ?? DEFAULT_GAME_LOBBY_SETTINGS);
+
+  const header = roomHeaderCopy(snapshot?.phase);
+
+  return (
+    <div className="flex flex-col gap-8">
+      <header
+        className={
+          isLobby
+            ? "rounded-2xl border border-white/[0.06] bg-gradient-to-b from-slate-900/50 to-transparent pb-8 pl-5 pr-2 pt-1 md:pb-8 md:pl-8 md:pr-3 md:pt-1"
+            : "rounded-2xl border border-cyan-500/10 bg-gradient-to-br from-slate-900/60 via-slate-950/40 to-transparent px-4 py-6 md:px-6 md:py-8"
+        }
+      >
+        <Link
+          href="/"
+          className="inline-flex min-h-11 items-center gap-2 rounded-lg px-1 text-sm font-medium text-cyan-400/90 transition hover:text-cyan-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-500/50 md:min-h-10 md:text-sm"
+        >
+          <span aria-hidden className="text-lg leading-none text-cyan-500/80">
+            ←
+          </span>
+          Command center
+        </Link>
+        <p className="mt-5 font-mono text-[10px] uppercase tracking-[0.35em] text-slate-500 md:mt-6">{header.kicker}</p>
+        <h1 className="mt-2 text-3xl font-semibold tracking-tight text-slate-50 md:text-4xl">{header.title}</h1>
+        {header.subtitle ? (
+          <p className="mt-3 max-w-xl text-pretty text-base leading-relaxed text-slate-400 md:text-sm">{header.subtitle}</p>
+        ) : null}
+      </header>
+
+      <div className={`flex flex-col ${isLobby ? "gap-0" : "gap-6"}`}>
+      {actionHint && (
+        <div
+          role="status"
+          className={`rounded-xl border border-amber-500/35 bg-amber-950/55 px-4 py-3 text-sm text-amber-100 shadow-lg shadow-amber-950/20 backdrop-blur-sm md:text-sm ${
+            isLobby ? "mx-auto w-full max-w-3xl" : ""
+          }`}
+        >
+          {actionHint}
+        </div>
+      )}
+
+      {snapshot && !isLobby && (
+        <div className="relative mx-auto w-full max-w-6xl">
+          <GameBattleView
+            snapshot={snapshot}
+            myConnectionId={myConnectionId}
+            socketRef={socketRef}
+            suppressDiceOverlay={snapshot.phase === "ended" && gameOverRevealAllowed}
+          />
+
+          {showEliminatedModal && (
+            <div
+              className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="eliminated-title"
+            >
+              <div className="w-full max-w-md rounded-2xl border border-rose-500/35 bg-slate-950/95 p-6 shadow-[0_0_40px_-10px_rgba(251,113,133,0.35)]">
+                <p id="eliminated-title" className="text-xl font-semibold text-rose-100 md:text-lg">
+                  Territory lost — you are eliminated
+                </p>
+                <p className="mt-3 text-base leading-relaxed text-slate-400 md:text-sm">
+                  You no longer control any regions. You can still watch the operation until it concludes.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setEliminatedOverlayDismissed(true)}
+                  className="mt-6 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-slate-600/50 bg-slate-900/80 px-5 text-base font-semibold text-slate-100 transition hover:bg-slate-800/90 md:min-h-11 md:text-sm"
+                >
+                  <Eye className="h-5 w-5 shrink-0 text-cyan-400 md:h-4 md:w-4" aria-hidden />
+                  Spectate
+                </button>
+              </div>
+            </div>
+          )}
+
+          {showGameOverModal && (
+            <div
+              className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="gameover-title"
+            >
+              {viewerWonTheMatch && (
+                  <ConfettiExplosion
+                    key={`winner-confetti-${snapshot.revision}`}
+                    zIndex={70}
+                    particleCount={140}
+                    force={0.62}
+                    duration={2800}
+                    width={1600}
+                    particleSize={11}
+                    colors={["#22d3ee", "#fbbf24", "#a78bfa", "#34d399", "#f472b6", "#fde047"]}
+                  />
+                )}
+              <div
+                className={`relative z-10 max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-slate-950/95 p-6 ${
+                  viewerWonTheMatch
+                    ? "border border-cyan-500/30 shadow-[0_0_50px_-12px_rgba(34,211,238,0.25)]"
+                    : "border border-slate-600/35 shadow-[0_0_40px_-16px_rgba(0,0,0,0.55)]"
+                }`}
+              >
+                <div className="relative flex flex-col">
+                  <div className="flex items-start gap-3">
+                    {viewerWonTheMatch ? (
+                      <Trophy className="mt-0.5 h-6 w-6 shrink-0 text-amber-400" aria-hidden />
+                    ) : (
+                      <CircleSlash className="mt-0.5 h-6 w-6 shrink-0 text-slate-500" aria-hidden />
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <p id="gameover-title" className="text-xl font-semibold text-slate-100 md:text-lg">
+                        {viewerWonTheMatch ? "Mission complete" : "Game over"}
+                      </p>
+                      <p className="mt-1 text-base text-slate-500 md:text-sm">Final standings for this room.</p>
+                    </div>
+                  </div>
+                  <ol className="mt-5 flex flex-col gap-2">
+                    {(snapshot.standings?.length ? snapshot.standings : []).map((row) => (
+                      <li
+                        key={`${row.rank}-${row.playerIndex}`}
+                        className="flex min-h-12 items-center justify-between gap-3 rounded-xl border border-white/10 bg-slate-900/60 px-4 py-3 md:min-h-11"
+                      >
+                        <span className="font-mono text-base text-slate-400 md:text-sm">#{row.rank}</span>
+                        <span className="min-w-0 flex-1 truncate text-base font-medium text-slate-100 md:text-sm">
+                          {row.displayName}
+                        </span>
+                      </li>
+                    ))}
+                  </ol>
+                  {(!snapshot.standings || snapshot.standings.length === 0) && (
+                    <p className="mt-4 text-base text-slate-500 md:text-sm">No standings available.</p>
+                  )}
+                  <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    {isHost ? (
+                      <button
+                        type="button"
+                        onClick={sendReturnToLobby}
+                        disabled={status !== "open"}
+                        className="inline-flex min-h-12 w-full items-center justify-center rounded-xl border border-emerald-500/45 bg-emerald-500/15 px-5 text-base font-semibold text-emerald-100 transition hover:bg-emerald-500/25 disabled:opacity-40 md:min-h-11 md:text-sm sm:w-auto"
+                      >
+                        Play again
+                      </button>
+                    ) : (
+                      <p className="text-base text-slate-500 md:text-sm">Waiting for host to return to lobby…</p>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setGameOverOverlayDismissed(true)}
+                      className="inline-flex min-h-12 w-full items-center justify-center rounded-xl border border-white/15 bg-white/5 px-5 text-base font-medium text-slate-200 transition hover:bg-white/10 md:min-h-11 md:text-sm sm:w-auto"
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {snapshot && isLobby && (
+      <>
+      <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 lg:gap-7">
+      <motion.section
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.3 }}
+        aria-labelledby="lobby-session-heading"
+        className="relative overflow-hidden rounded-2xl border border-cyan-500/15 bg-gradient-to-br from-slate-900/95 via-slate-950/98 to-slate-900/90 p-6 shadow-[0_0_56px_-22px_rgba(34,211,238,0.22)] backdrop-blur-md md:p-8"
+      >
+        <div
+          className="pointer-events-none absolute inset-0 opacity-[0.07]"
+          style={{
+            backgroundImage: `linear-gradient(rgba(148,163,184,0.3) 1px, transparent 1px), linear-gradient(90deg, rgba(148,163,184,0.3) 1px, transparent 1px)`,
+            backgroundSize: "24px 24px",
+          }}
+          aria-hidden
+        />
+        <div className="relative flex flex-col gap-6">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center rounded-full border border-cyan-500/25 bg-cyan-500/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-cyan-200/90">
+              Step 1
+            </span>
+            <span className="text-xs font-medium text-slate-500">Invite your squad</span>
+          </div>
+
+          <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2 text-slate-500">
+                <Hash className="h-4 w-4 shrink-0 text-cyan-500/70" aria-hidden />
+                <p id="lobby-session-heading" className="font-mono text-[10px] uppercase tracking-[0.28em]">
+                  Room code
+                </p>
+              </div>
+              <p className="mt-2 break-all font-mono text-2xl font-semibold tracking-[0.12em] text-cyan-100 md:text-3xl md:tracking-[0.14em]">
+                {shortRoomCode(roomId)}
+              </p>
+              <p className="mt-3 max-w-md text-sm leading-relaxed text-slate-400">
+                Share the link from your browser bar so friends join this exact session. Everyone sees the same roster
+                in real time.
+              </p>
+            </div>
+            <div className="flex w-full flex-col gap-2 sm:w-auto sm:min-w-[200px] sm:items-end">
+              <button
+                type="button"
+                onClick={copyInvite}
+                className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-cyan-500/35 bg-cyan-500/10 px-5 text-sm font-semibold text-cyan-50 shadow-sm transition hover:bg-cyan-500/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-500/55 sm:w-auto md:min-h-11 md:text-sm"
+              >
+                {copyDone ? (
+                  <Check className="h-4 w-4 text-emerald-400" aria-hidden />
+                ) : (
+                  <Copy className="h-4 w-4 text-cyan-200/80" aria-hidden />
+                )}
+                {copyDone ? "Copied to clipboard" : "Copy invite link"}
+              </button>
+              <p className="text-center text-[11px] text-slate-500 sm:text-right">
+                Copies the full URL · room id is in the address bar
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 border-t border-white/10 pt-5">
+            <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-slate-950/60 px-3 py-2 text-xs font-medium text-slate-300 md:text-[11px]">
+              <span
+                className={`h-2 w-2 shrink-0 rounded-full ${
+                  status === "open"
+                    ? "bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.6)]"
+                    : status === "connecting"
+                      ? "animate-pulse bg-amber-400"
+                      : "bg-red-400"
+                }`}
+                aria-hidden
+              />
+              <Radio className="h-3.5 w-3.5 opacity-70" aria-hidden />
+              {status === "open" ? "Connected" : status === "connecting" ? "Connecting…" : status}
+            </span>
+            <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-slate-950/60 px-3 py-2 text-xs font-medium text-slate-300 md:text-[11px]">
+              <Users className="h-3.5 w-3.5 text-slate-500" aria-hidden />
+              {playerCount} {playerCount === 1 ? "player" : "players"} in lobby
+            </span>
+            {error && (
+              <span className="text-xs font-medium text-red-300 md:text-[11px]" role="alert">
+                {error}
+              </span>
+            )}
+          </div>
+        </div>
+      </motion.section>
+
+      <motion.section
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.3, delay: 0.05 }}
+        aria-labelledby="lobby-profile-heading"
+        className="rounded-2xl border border-white/10 bg-slate-900/55 p-5 shadow-lg shadow-black/20 backdrop-blur-md md:p-6"
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center rounded-full border border-violet-500/25 bg-violet-500/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-violet-200/90">
+            Step 2
+          </span>
+          <span className="text-xs font-medium text-slate-500">Your profile</span>
+        </div>
+        <div className="mt-4 flex gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-slate-950/60 text-slate-400">
+            <User className="h-5 w-5" aria-hidden />
+          </div>
+          <div className="min-w-0 flex-1">
+            <h2 id="lobby-profile-heading" className="text-base font-semibold text-slate-100">
+              Callsign &amp; color
+            </h2>
+            <p className="mt-1 text-sm leading-relaxed text-slate-500">
+              Choose how you appear on the map and roster. Saved locally on this device until you Apply.
+            </p>
+          </div>
+        </div>
+        <div className="mt-5 flex flex-col gap-4">
+          <div>
+            <div className="flex items-baseline justify-between gap-2">
+              <label htmlFor="callsign" className="text-sm font-medium text-slate-300">
+                Callsign
+              </label>
+              <span className="font-mono text-[10px] text-slate-600" aria-live="polite">
+                {callsignDraft.length}/{MAX_CALLSIGN}
+              </span>
+            </div>
+            <input
+              id="callsign"
+              type="text"
+              maxLength={MAX_CALLSIGN}
+              autoComplete="off"
+              value={callsignDraft}
+              onChange={(e) => setCallsignDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") applyCallsign();
+              }}
+              placeholder="e.g. Frostline"
+              disabled={status !== "open"}
+              className="mt-2 min-h-12 w-full rounded-xl border border-white/10 bg-slate-950/85 px-4 text-base text-slate-100 placeholder:text-slate-600 focus:border-cyan-500/45 focus:outline-none focus:ring-2 focus:ring-cyan-500/25 disabled:cursor-not-allowed disabled:opacity-50 md:min-h-11 md:text-sm"
+            />
+          </div>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-stretch">
+            <button
+              type="button"
+              onClick={() => setColorModalOpen(true)}
+              disabled={status !== "open"}
+              className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl border border-white/12 bg-slate-950/50 px-4 text-sm font-medium text-slate-200 transition hover:border-white/20 hover:bg-slate-900/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-500/45 disabled:cursor-not-allowed disabled:opacity-40 sm:flex-initial sm:min-w-[140px] md:min-h-11"
+            >
+              <span
+                className="h-6 w-6 shrink-0 rounded-full border-2 border-white/20 shadow-inner"
+                style={{ backgroundColor: PLAYER_TERRITORY_FILLS[colorDraft % 6] }}
+                aria-hidden
+              />
+              <Palette className="h-4 w-4 text-slate-400" aria-hidden />
+              Tactical color
+            </button>
+            <button
+              type="button"
+              onClick={applyCallsign}
+              disabled={status !== "open"}
+              className="inline-flex min-h-12 flex-1 items-center justify-center rounded-xl border border-cyan-500/45 bg-cyan-500/[0.18] px-6 text-sm font-semibold text-cyan-50 shadow-sm transition hover:bg-cyan-500/28 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-500/50 disabled:cursor-not-allowed disabled:opacity-40 sm:flex-initial sm:min-w-[120px] md:min-h-11"
+            >
+              Ready Up
+            </button>
+          </div>
+        </div>
+      </motion.section>
+
+      {colorModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-4 backdrop-blur-sm sm:items-center"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="lobby-color-title"
+        >
+          <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-white/10 bg-gradient-to-b from-slate-900/98 to-slate-950 p-6 shadow-2xl shadow-black/50 sm:rounded-2xl">
+            <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-white/10 sm:hidden" aria-hidden />
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-slate-900/80">
+                <Palette className="h-5 w-5 text-cyan-400/90" aria-hidden />
+              </div>
+              <div className="min-w-0">
+                <p id="lobby-color-title" className="text-lg font-semibold text-slate-50">
+                  Tactical color
+                </p>
+                <p className="mt-1 text-sm leading-relaxed text-slate-400">
+                  Shown on the map and roster. Each color can only be used once after everyone saves.
+                </p>
+              </div>
+            </div>
+            <div className="mt-6 grid grid-cols-3 gap-2 sm:gap-3">
+              {PLAYER_TERRITORY_FILLS.map((fill, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => {
+                    setColorDraft(idx);
+                    setColorModalOpen(false);
+                  }}
+                  className={`flex min-h-[4.5rem] flex-col items-center justify-center gap-2 rounded-2xl border-2 p-3 transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-500/50 md:min-h-[4.25rem] ${
+                    colorDraft === idx
+                      ? "border-cyan-400/80 bg-cyan-500/15 shadow-[0_0_20px_-8px_rgba(34,211,238,0.5)]"
+                      : "border-white/10 bg-slate-900/50 hover:border-white/25 hover:bg-slate-900/80"
+                  }`}
+                >
+                  <span
+                    className="h-11 w-11 rounded-full border border-white/15 shadow-md ring-2 ring-black/20"
+                    style={{ backgroundColor: fill }}
+                  />
+                  <span className="font-mono text-[10px] font-medium text-slate-500">Slot {idx + 1}</span>
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => setColorModalOpen(false)}
+              className="mt-6 inline-flex min-h-12 w-full items-center justify-center rounded-xl border border-white/12 bg-white/5 px-5 text-sm font-semibold text-slate-200 transition hover:bg-white/10 md:min-h-11"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+
+      <motion.section
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.3, delay: 0.1 }}
+        aria-labelledby="lobby-roster-heading"
+        className="rounded-2xl border border-white/10 bg-slate-900/45 p-5 shadow-lg shadow-black/15 backdrop-blur-md md:p-6"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-emerald-200/90">
+              Step 3
+            </span>
+            <span className="text-xs font-medium text-slate-500">Who&apos;s here</span>
+          </div>
+          {status === "connecting" && (
+            <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-slate-950/60 px-2.5 py-1 text-[11px] text-slate-400">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+              Syncing…
+            </span>
+          )}
+        </div>
+        <div className="mt-4 flex items-center gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-slate-950/60 text-emerald-400/90">
+            <Shield className="h-5 w-5" aria-hidden />
+          </div>
+          <div>
+            <h2 id="lobby-roster-heading" className="text-base font-semibold text-slate-100">
+              Squad roster
+            </h2>
+            <p className="mt-0.5 text-sm text-slate-500">Live list — updates when players join or save their profile.</p>
+          </div>
+        </div>
+        <ul className="mt-5 flex flex-col gap-2.5" aria-label="Players in lobby">
+          {!snapshot || snapshot.players.length === 0 ? (
+            <li className="rounded-xl border border-dashed border-white/12 bg-slate-950/35 px-4 py-10 text-center">
+              <Users className="mx-auto h-8 w-8 text-slate-600" aria-hidden />
+              <p className="mt-3 text-sm font-medium text-slate-400">No one here yet</p>
+              <p className="mt-1 text-xs text-slate-600">Share the invite link — players appear as they connect.</p>
+            </li>
+          ) : (
+            snapshot.players.map((p) => {
+              const isYou = myConnectionId !== null && p.connectionId === myConnectionId;
+              const isHostPlayer = snapshot.hostConnectionId === p.connectionId;
+              const label =
+                p.displayName.length > 0 ? p.displayName : isYou ? "Set your callsign" : "Recruit";
+              const accent = PLAYER_ACCENT[p.colorIndex % PLAYER_ACCENT.length];
+              const badge =
+                p.displayName.length > 0 ? p.displayName : isYou ? "?" : "R";
+              const ready = p.profileApplied === true;
+              return (
+                <li
+                  key={p.connectionId || `seat-${p.playerIndex}`}
+                  className={`flex min-h-[56px] items-center gap-3 rounded-xl border px-3 py-2.5 transition hover:border-white/15 sm:gap-4 sm:px-4 ${accent}`}
+                >
+                  <div
+                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-black/20 bg-black/35 font-mono text-sm font-bold text-white/95 shadow-inner"
+                    style={{
+                      boxShadow: `inset 0 0 0 1px ${PLAYER_TERRITORY_FILLS[p.colorIndex % 6]}40`,
+                    }}
+                  >
+                    {initials(badge === "?" ? "?" : badge)}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-medium text-slate-100">{label}</p>
+                    <p className="mt-0.5 font-mono text-[10px] tracking-wide text-slate-500/95">
+                      {isYou ? "You · this browser" : "Connected"}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5 sm:flex-col sm:items-end">
+                    <span
+                      className={`rounded-md border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
+                        ready
+                          ? "border-emerald-400/40 bg-emerald-500/15 text-emerald-200"
+                          : "border-slate-500/35 bg-slate-800/60 text-slate-400"
+                      }`}
+                    >
+                      {ready ? "Ready" : "Pending"}
+                    </span>
+                    <div className="flex flex-wrap justify-end gap-1">
+                      {isHostPlayer && (
+                        <span className="rounded-md border border-amber-400/35 bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-200">
+                          Host
+                        </span>
+                      )}
+                      {isYou && (
+                        <span className="rounded-md border border-cyan-400/35 bg-cyan-500/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-cyan-200">
+                          You
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </li>
+              );
+            })
+          )}
+        </ul>
+      </motion.section>
+
+      <motion.section
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.3, delay: 0.12 }}
+        className="relative overflow-hidden rounded-2xl border border-cyan-500/20 bg-gradient-to-br from-slate-900/85 via-slate-950/95 to-slate-900/70 shadow-[0_0_48px_-20px_rgba(34,211,238,0.18)] backdrop-blur-md"
+      >
+        <div
+          className="pointer-events-none absolute inset-0 opacity-[0.06]"
+          style={{
+            backgroundImage: `linear-gradient(rgba(148,163,184,0.35) 1px, transparent 1px), linear-gradient(90deg, rgba(148,163,184,0.35) 1px, transparent 1px)`,
+            backgroundSize: "24px 24px",
+          }}
+          aria-hidden
+        />
+        <details
+          id="match-settings-panel"
+          className="group/match relative open:[&_summary]:border-b open:[&_summary]:border-white/5"
+        >
+          <summary className="list-none cursor-pointer px-5 py-5 transition hover:bg-white/[0.02] md:px-6 md:py-6 [&::-webkit-details-marker]:hidden">
+            <div className="mb-4 flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center rounded-full border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-cyan-200/90">
+                Step 4
+              </span>
+              <span className="text-xs font-medium text-slate-500">House rules</span>
+            </div>
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+              <div className="flex min-w-0 gap-4">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-cyan-500/25 bg-cyan-500/10 shadow-[inset_0_1px_0_0_rgba(34,211,238,0.12)]">
+                  <Settings2 className="h-6 w-6 text-cyan-300/90" aria-hidden />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2
+                      id="match-settings-title"
+                      className="text-lg font-semibold tracking-tight text-slate-50 md:text-base"
+                    >
+                      Match settings
+                    </h2>
+                    <ChevronDown
+                      className="h-5 w-5 shrink-0 text-slate-500 transition-transform duration-200 group-open/match:rotate-180"
+                      aria-hidden
+                    />
+                  </div>
+                  <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
+                    {displayLobbySettings.startingArmiesPerPlayer} armies each · bonus wheel{" "}
+                    {displayLobbySettings.bonusSpinsEnabled ? "on" : "off"}
+                    {displayLobbySettings.bonusSpinsEnabled &&
+                      ` · ${displayLobbySettings.territoriesPerSpinBonus} capture${displayLobbySettings.territoriesPerSpinBonus === 1 ? "" : "s"}/turn for spin`}
+                    {" · "}
+                    {displayLobbySettings.setupPlacementsPerTurn} setup action
+                    {displayLobbySettings.setupPlacementsPerTurn === 1 ? "" : "s"}/turn
+                  </p>
+                </div>
+              </div>
+              <div className="flex shrink-0 flex-row items-center gap-3 sm:pt-0.5">
+                {isHost ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-emerald-200/95">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]" aria-hidden />
+                    You control
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center rounded-full border border-slate-600/50 bg-slate-900/60 px-3 py-1.5 text-xs font-medium uppercase tracking-wide text-slate-500">
+                    View only
+                  </span>
+                )}
+                <span className="hidden text-[11px] font-medium text-cyan-500/70 sm:inline md:hidden">Tap to expand</span>
+              </div>
+            </div>
+          </summary>
+
+        <div
+          className={`relative flex flex-col gap-6 border-t border-white/5 px-5 py-5 md:px-6 md:py-6 ${!isHost ? "opacity-[0.92]" : ""}`}
+        >
+          <p className="-mt-1 max-w-xl text-pretty text-sm leading-relaxed text-slate-400">
+            Configure how this room plays before launch. Everyone sees the same values; only the host can change them.
+          </p>
+          {/* Bonus spins */}
+          <div className="rounded-xl border border-white/10 bg-slate-950/35 p-4 shadow-inner shadow-black/20 md:p-5">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex min-w-0 gap-3">
+                <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-fuchsia-500/10 text-fuchsia-300/90">
+                  <Sparkles className="h-4 w-4" aria-hidden />
+                </div>
+                <div>
+                  <p className="font-medium text-slate-100">Bonus wheel</p>
+                  <p className="mt-0.5 text-sm text-slate-500">
+                    Earn a spin phase next turn by capturing enough territories in one turn.
+                  </p>
+                </div>
+              </div>
+              <label className="relative inline-flex cursor-pointer items-center gap-3 sm:shrink-0">
+                <span className="sr-only">Enable bonus spins</span>
+                <input
+                  type="checkbox"
+                  className="peer sr-only"
+                  checked={displayLobbySettings.bonusSpinsEnabled}
+                  disabled={!isHost || status !== "open"}
+                  onChange={(e) => {
+                    const v = e.target.checked;
+                    setLobbySettingsDraft((s) => ({ ...s, bonusSpinsEnabled: v }));
+                    sendLobbyGameSettings({ bonusSpinsEnabled: v });
+                  }}
+                />
+                <span
+                  className="relative h-7 w-12 shrink-0 rounded-full border border-white/10 bg-slate-800 transition-colors peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-cyan-500/60 peer-disabled:cursor-not-allowed peer-disabled:opacity-50 peer-checked:border-cyan-500/40 peer-checked:bg-cyan-600/85 peer-checked:[&>span]:translate-x-[1.15rem]"
+                  aria-hidden
+                >
+                  <span className="pointer-events-none absolute left-0.5 top-0.5 block h-6 w-6 rounded-full bg-white shadow-sm transition-transform duration-200 ease-out" />
+                </span>
+                <span className="text-sm font-medium text-slate-300 tabular-nums" aria-hidden>
+                  {displayLobbySettings.bonusSpinsEnabled ? "On" : "Off"}
+                </span>
+              </label>
+            </div>
+
+            {displayLobbySettings.bonusSpinsEnabled && (
+              <div
+                className="mt-5 border-t border-white/10 pt-5"
+                role="group"
+                aria-labelledby="spin-threshold-label"
+              >
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+                  <div className="min-w-0 max-w-md">
+                    <p id="spin-threshold-label" className="text-sm font-medium text-slate-200">
+                      Captures needed per turn
+                    </p>
+                    <p className="mt-1 text-sm text-slate-500">
+                      How many territories you must capture in a single turn to unlock the bonus wheel for your next
+                      turn.
+                    </p>
+                  </div>
+                  <div className="flex flex-col gap-2 sm:items-end">
+                    <label htmlFor="spin-threshold" className="sr-only">
+                      Captures per spin bonus (1 to 10)
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        id="spin-threshold"
+                        type="number"
+                        inputMode="numeric"
+                        min={1}
+                        max={10}
+                        aria-describedby="spin-threshold-hint"
+                        className="min-h-11 w-[4.5rem] rounded-lg border border-white/10 bg-slate-950/90 px-3 py-2 text-center font-mono text-base tabular-nums text-slate-100 shadow-inner shadow-black/30 transition placeholder:text-slate-600 focus-visible:border-cyan-500/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500/35 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm"
+                        value={displayLobbySettings.territoriesPerSpinBonus}
+                        disabled={!isHost || status !== "open"}
+                        onChange={(e) => {
+                          const v = parseInt(e.target.value, 10);
+                          const n = Number.isFinite(v) ? Math.min(10, Math.max(1, v)) : 1;
+                          setLobbySettingsDraft((s) => ({ ...s, territoriesPerSpinBonus: n }));
+                          queueLobbyNumericSettings({ territoriesPerSpinBonus: n });
+                        }}
+                      />
+                      <span id="spin-threshold-hint" className="text-xs text-slate-500">
+                        1–10
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Starting armies */}
+          <div className="grid gap-6 md:grid-cols-2 md:items-start">
+            <div className="rounded-xl border border-white/10 bg-slate-950/35 p-4 md:p-5">
+              <label htmlFor="starting-armies" className="text-sm font-medium text-slate-200">
+                Starting armies (each player)
+              </label>
+              <p className="mt-1 text-sm text-slate-500">
+                Total armies each player places during setup claim and deploy.
+              </p>
+              <div className="mt-4 flex flex-wrap items-end gap-3">
+                <div className="relative">
+                  <label htmlFor="starting-armies" className="sr-only">
+                    Starting armies per player, 1 to 99
+                  </label>
+                  <input
+                    id="starting-armies"
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    max={99}
+                    aria-describedby="starting-armies-hint"
+                    className="min-h-11 w-[5.25rem] rounded-lg border border-white/10 bg-slate-950/90 px-3 py-2 text-center font-mono text-lg tabular-nums text-slate-100 shadow-inner shadow-black/30 transition focus-visible:border-cyan-500/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500/35 disabled:cursor-not-allowed disabled:opacity-50 md:text-base"
+                    value={displayLobbySettings.startingArmiesPerPlayer}
+                    disabled={!isHost || status !== "open"}
+                    onChange={(e) => {
+                      const v = parseInt(e.target.value, 10);
+                      const n = Number.isFinite(v) ? Math.min(99, Math.max(1, v)) : 8;
+                      setLobbySettingsDraft((s) => ({ ...s, startingArmiesPerPlayer: n }));
+                      queueLobbyNumericSettings({ startingArmiesPerPlayer: n });
+                    }}
+                  />
+                </div>
+                <p id="starting-armies-hint" className="pb-1 text-xs text-slate-500">
+                  Range 1–99 · affects setup length
+                </p>
+              </div>
+              <p className="mt-3 text-xs leading-relaxed text-slate-600 md:hidden">
+                Tip: lower counts speed up claims; higher counts allow heavier opening stacks.
+              </p>
+            </div>
+
+            <div className="hidden rounded-xl border border-dashed border-white/10 bg-slate-950/20 p-4 md:block md:p-5">
+              <p className="text-sm font-medium text-slate-300">Tip</p>
+              <p className="mt-2 text-sm leading-relaxed text-slate-500">
+                Lower army counts speed up the claim phase; higher counts allow heavier opening stacks. Align with your
+                squad’s preferred pace.
+              </p>
+            </div>
+          </div>
+
+          <details className="group/adv rounded-xl border border-white/10 bg-slate-950/30 open:border-cyan-500/25 open:bg-slate-950/45">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-4 text-left transition hover:bg-white/[0.03] [&::-webkit-details-marker]:hidden">
+              <span className="flex items-center gap-3">
+                <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-800/80 text-slate-400 ring-1 ring-white/10">
+                  <ChevronDown
+                    className="h-4 w-4 transition-transform duration-200 group-open/adv:rotate-180"
+                    aria-hidden
+                  />
+                </span>
+                <span>
+                  <span className="block text-sm font-semibold text-slate-100">Advanced</span>
+                  <span className="mt-0.5 block text-xs text-slate-500">Setup claim pacing (optional)</span>
+                </span>
+              </span>
+            </summary>
+            <div className="border-t border-white/10 px-4 pb-5 pt-1">
+              <label htmlFor="placements-per-round" className="text-sm font-medium text-slate-200">
+                Placements per setup round
+              </label>
+              <p className="mt-1 text-sm text-slate-500">
+                How many placement actions a player may take during setup claim before the turn passes to the next
+                player.
+              </p>
+              <div className="mt-4 flex flex-wrap items-end gap-3">
+                <input
+                  id="placements-per-round"
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={10}
+                  aria-describedby="placements-hint"
+                  className="min-h-11 w-[4.5rem] rounded-lg border border-white/10 bg-slate-950/90 px-3 py-2 text-center font-mono text-base tabular-nums text-slate-100 shadow-inner shadow-black/30 transition focus-visible:border-cyan-500/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500/35 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm"
+                  value={displayLobbySettings.setupPlacementsPerTurn}
+                  disabled={!isHost || status !== "open"}
+                  onChange={(e) => {
+                    const v = parseInt(e.target.value, 10);
+                    const n = Number.isFinite(v) ? Math.min(10, Math.max(1, v)) : 1;
+                    setLobbySettingsDraft((s) => ({ ...s, setupPlacementsPerTurn: n }));
+                    queueLobbyNumericSettings({ setupPlacementsPerTurn: n });
+                  }}
+                />
+                <p id="placements-hint" className="pb-1 text-xs text-slate-500">
+                  1–10 · default 1 is classic Risk-style turns
+                </p>
+              </div>
+            </div>
+          </details>
+        </div>
+        </details>
+      </motion.section>
+
+      {snapshot.hostConnectionId === myConnectionId && playerCount >= 2 && (
+        <motion.section
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="overflow-hidden rounded-2xl border border-emerald-500/35 bg-gradient-to-br from-emerald-950/50 via-slate-950/80 to-slate-950/90 p-6 shadow-[0_0_40px_-16px_rgba(52,211,153,0.35)] backdrop-blur-md md:p-7"
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-emerald-200">
+              Step 5
+            </span>
+            <span className="text-xs font-medium text-emerald-200/70">Host only</span>
+          </div>
+          <div className="mt-4 flex items-start gap-3">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-emerald-500/30 bg-emerald-500/10">
+              <Play className="h-5 w-5 text-emerald-300" aria-hidden />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-base font-semibold text-emerald-50 md:text-sm">Start the match</p>
+              <p className="mt-1 text-sm leading-relaxed text-emerald-200/75">
+                Requires at least two players and everyone saved their callsign &amp; color.
+              </p>
+            </div>
+          </div>
+          {(() => {
+            const readyCount = snapshot.players.filter((p) => p.profileApplied).length;
+            const total = snapshot.players.length;
+            const allReady = snapshot.players.every((p) => p.profileApplied);
+            return (
+              <div className="mt-5">
+                <div className="mb-2 flex items-center justify-between gap-2 text-[11px] font-medium uppercase tracking-wide text-emerald-200/60">
+                  <span>Readiness</span>
+                  <span className="font-mono tabular-nums text-emerald-100/90">
+                    {readyCount}/{total} ready
+                  </span>
+                </div>
+                <div
+                  className="h-2 overflow-hidden rounded-full bg-black/40"
+                  role="progressbar"
+                  aria-valuenow={readyCount}
+                  aria-valuemin={0}
+                  aria-valuemax={total}
+                  aria-label={`${readyCount} of ${total} players ready`}
+                >
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-emerald-600 to-emerald-400 transition-[width] duration-300"
+                    style={{ width: `${total > 0 ? (readyCount / total) * 100 : 0}%` }}
+                  />
+                </div>
+                {!allReady && (
+                  <p className="mt-3 text-sm text-amber-200/90">
+                    Waiting for everyone to tap <span className="font-semibold">Ready Up</span>.
+                  </p>
+                )}
+              </div>
+            );
+          })()}
+          <button
+            type="button"
+            onClick={sendStartGame}
+            disabled={status !== "open" || !snapshot.players.every((p) => p.profileApplied)}
+            className="mt-6 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-emerald-400/45 bg-emerald-500/25 px-5 text-base font-semibold text-emerald-50 shadow-lg shadow-emerald-950/40 transition hover:bg-emerald-500/35 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400/50 disabled:cursor-not-allowed disabled:opacity-40 md:min-h-11 md:text-sm"
+          >
+            <Play className="h-4 w-4 shrink-0 opacity-90" aria-hidden />
+            Begin operation
+          </button>
+        </motion.section>
+      )}
+
+      </div>
+
+      </>
+      )}
+
+      {!snapshot && status === "open" && (
+        <p className="mx-auto flex max-w-3xl items-center justify-center gap-2 text-center text-sm text-slate-500">
+          <Loader2 className="h-4 w-4 shrink-0 animate-spin text-slate-600" aria-hidden />
+          Syncing channel…
+        </p>
+      )}
+      </div>
+    </div>
+  );
+}
+
+export function GameRoomClient({ roomId }: { roomId: string }) {
+  const host = getPartyHost();
+
+  if (!host) {
+    return (
+      <div className="flex w-full max-w-2xl flex-col gap-6">
+        <MissingHost />
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex w-full max-w-5xl flex-col">
+      <GameRoomInner key={roomId} roomId={roomId} host={host} />
+    </div>
+  );
+}
