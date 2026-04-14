@@ -49,13 +49,26 @@ function isPacificWrapPair(idA: string, idB: string): boolean {
   return PACIFIC_WRAP_TERRITORY_IDS.has(idA) && PACIFIC_WRAP_TERRITORY_IDS.has(idB);
 }
 
-export function HomeBoardMapLogo() {
+export type HomeBoardMapLogoProps = {
+  className?: string;
+  /** Tighter footprint below `md` when the hero must fit one viewport */
+  compact?: boolean;
+};
+
+export function HomeBoardMapLogo({ className = "", compact = false }: HomeBoardMapLogoProps) {
+  const widthClass = compact
+    ? "max-w-[min(100%,12.75rem)] sm:max-w-[min(100%,14rem)] md:max-w-[min(100%,18rem)] lg:max-w-[min(100%,19rem)]"
+    : "max-w-[min(100%,19rem)]";
+  const captionClass = compact
+    ? "mt-1 text-center font-mono text-[9px] uppercase tracking-[0.22em] text-slate-500 md:mt-2 md:text-[10px] md:tracking-[0.28em]"
+    : "mt-2 text-center font-mono text-[10px] uppercase tracking-[0.28em] text-slate-500";
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-      className="relative w-full max-w-[min(100%,19rem)]"
+      className={`relative w-full ${widthClass} ${className}`.trim()}
     >
       <div
         role="img"
@@ -121,9 +134,7 @@ export function HomeBoardMapLogo() {
         </div>
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-slate-950/40 to-transparent" />
       </div>
-      <p className="mt-2 text-center font-mono text-[10px] uppercase tracking-[0.28em] text-slate-500">
-        42 territories · 6 continents
-      </p>
+      <p className={captionClass}>42 territories · 6 continents</p>
     </motion.div>
   );
 }
