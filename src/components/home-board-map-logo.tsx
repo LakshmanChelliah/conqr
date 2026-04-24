@@ -10,7 +10,7 @@ import {
 import { CONTINENT_UNDERLAY_LAYERS } from "@/lib/continent-underlay";
 import { STROKE_DEFAULT } from "@/lib/player-colors";
 
-/** Same coordinate space as `RiskBoardMap` — miniature board preview. */
+/** Same coordinate space as `RiskBoardMap`: miniature board preview. */
 const VB = { w: 1200, h: 720 };
 const MAP_EDGE_PAD = 14;
 const PACIFIC_WRAP_TERRITORY_IDS = new Set(["alaska", "kamchatka"]);
@@ -51,16 +51,16 @@ function isPacificWrapPair(idA: string, idB: string): boolean {
 
 export type HomeBoardMapLogoProps = {
   className?: string;
-  /** Tighter footprint below `md` when the hero must fit one viewport */
+  /** Tighter footprint below `md`; from `md` up, fills the grid column to align with the text column beside it */
   compact?: boolean;
 };
 
 export function HomeBoardMapLogo({ className = "", compact = false }: HomeBoardMapLogoProps) {
   const widthClass = compact
-    ? "max-w-[min(100%,12.75rem)] sm:max-w-[min(100%,14rem)] md:max-w-[min(100%,18rem)] lg:max-w-[min(100%,19rem)]"
+    ? "max-w-[min(100%,19rem)] sm:max-w-[min(100%,22rem)] md:w-full md:max-w-none"
     : "max-w-[min(100%,19rem)]";
   const captionClass = compact
-    ? "mt-1 text-center font-mono text-[9px] uppercase tracking-[0.22em] text-slate-500 md:mt-2 md:text-[10px] md:tracking-[0.28em]"
+    ? "mt-1 text-center font-mono text-[9px] uppercase tracking-[0.22em] text-slate-500 md:mt-2 md:text-left md:text-[10px] md:tracking-[0.28em]"
     : "mt-2 text-center font-mono text-[10px] uppercase tracking-[0.28em] text-slate-500";
 
   return (
@@ -73,7 +73,7 @@ export function HomeBoardMapLogo({ className = "", compact = false }: HomeBoardM
       <div
         role="img"
         className="relative overflow-hidden rounded-2xl border border-amber-500/25 bg-slate-950/80 shadow-[0_0_0_1px_rgba(251,191,36,0.08),0_24px_48px_-12px_rgba(0,0,0,0.55),0_0_40px_-8px_rgba(34,211,238,0.25)] ring-1 ring-white/5"
-        aria-label="Miniature Conqr world map: 42 territories across six continents, matching the in-game board."
+        aria-label="Preview of the world map you play on: 42 territories across six continents."
       >
         <div className="aspect-[1200/720] w-full">
           <svg viewBox={`0 0 ${VB.w} ${VB.h}`} className="h-full w-full" aria-hidden>

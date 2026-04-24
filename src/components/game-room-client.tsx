@@ -5,6 +5,7 @@ import Link from "next/link";
 import PartySocket from "partysocket";
 import { motion, useReducedMotion } from "framer-motion";
 import {
+  Ban,
   Check,
   ChevronDown,
   CircleSlash,
@@ -12,7 +13,6 @@ import {
   Eye,
   Hash,
   Loader2,
-  Palette,
   Play,
   Radio,
   Settings2,
@@ -28,7 +28,11 @@ import ConfettiExplosion from "react-confetti-explosion";
 import { GameBattleView } from "@/components/game-battle-view";
 import { copyTextToClipboard } from "@/lib/copy-to-clipboard";
 import { GAME_OVER_MODAL_BUFFER_MS, combatDiceFeedbackDelayMs } from "@/lib/combat-dice-timing";
-import { PLAYER_TERRITORY_FILLS } from "@/lib/player-colors";
+import {
+  PLAYER_COLOR_LABELS,
+  PLAYER_TERRITORY_FILLS,
+  PLAYER_UI_SWATCHES,
+} from "@/lib/player-colors";
 import {
   DEFAULT_GAME_LOBBY_SETTINGS,
   type GameLobbySettings,
@@ -38,13 +42,19 @@ import {
   type ServerToClientMessage,
 } from "@/types/game-room";
 
+/** Shared lobby card chrome (dashboard widgets) */
+const LOBBY_WIDGET =
+  "min-w-0 rounded-2xl border border-white/10 bg-slate-900/50 p-5 shadow-lg shadow-black/15 backdrop-blur-md md:p-6";
+const LOBBY_WIDGET_SESSION =
+  "relative min-w-0 overflow-hidden rounded-2xl border border-cyan-500/15 bg-gradient-to-br from-slate-900/95 via-slate-950/98 to-slate-900/90 p-6 shadow-[0_0_56px_-22px_rgba(34,211,238,0.22)] backdrop-blur-md md:p-8";
+
 function roomHeaderCopy(phase: GamePhase | undefined): { kicker: string; title: string; subtitle: string } {
   if (!phase || phase === "lobby") {
     return {
       kicker: "Staging area",
       title: "Operations room",
       subtitle:
-        "Invite your squad with the room link, pick your callsign and color, then the host starts when everyone is ready.",
+        "Set your seat when you join, then share the link from the session bar. The host starts when everyone is ready.",
     };
   }
   if (phase === "ended") {
@@ -59,7 +69,7 @@ function roomHeaderCopy(phase: GamePhase | undefined): { kicker: string; title: 
       kicker: "Live theater",
       title: "Tactical operations",
       subtitle:
-        "Reinforce, attack, and fortify on the map. Turn order is enforced — only the active commander may act.",
+        "Reinforce, attack, and fortify on the map. Turn order is enforced: only the active commander may act.",
     };
   }
   if (phase === "setupDeploy") {
@@ -71,7 +81,7 @@ function roomHeaderCopy(phase: GamePhase | undefined): { kicker: string; title: 
   }
   return {
     kicker: "Deployment",
-    title: "Setup — place armies",
+    title: "Setup: place armies",
     subtitle: "",
   };
 }
@@ -164,7 +174,7 @@ function ReconnectGraceBanner({ players }: { players: PlayerPublic[] }) {
               const name = p.displayName.trim() || `Player ${p.playerIndex + 1}`;
               return (
                 <li key={p.playerIndex}>
-                  {name} — {sec}s left to rejoin
+                  {name}, {sec}s left to rejoin
                 </li>
               );
             })}
@@ -175,14 +185,14 @@ function ReconnectGraceBanner({ players }: { players: PlayerPublic[] }) {
   );
 }
 
-/** Six seats — matches `PLAYER_TERRITORY_FILLS` order. */
+/** Six seats: matches `PLAYER_TERRITORY_FILLS` / hue-wheel order in `player-colors.ts`. */
 const PLAYER_ACCENT = [
-  "border-cyan-500/35 bg-cyan-500/5 text-cyan-100 shadow-[inset_0_0_0_1px_rgba(34,211,238,0.12)]",
+  "border-red-500/35 bg-red-500/5 text-red-100 shadow-[inset_0_0_0_1px_rgba(239,68,68,0.12)]",
+  "border-amber-500/35 bg-amber-500/5 text-amber-100 shadow-[inset_0_0_0_1px_rgba(234,179,8,0.12)]",
+  "border-emerald-500/35 bg-emerald-500/5 text-emerald-100 shadow-[inset_0_0_0_1px_rgba(34,197,94,0.12)]",
   "border-violet-500/35 bg-violet-500/5 text-violet-100 shadow-[inset_0_0_0_1px_rgba(139,92,246,0.12)]",
-  "border-emerald-500/35 bg-emerald-500/5 text-emerald-100 shadow-[inset_0_0_0_1px_rgba(52,211,153,0.12)]",
-  "border-rose-500/35 bg-rose-500/5 text-rose-100 shadow-[inset_0_0_0_1px_rgba(251,113,133,0.12)]",
-  "border-amber-500/35 bg-amber-500/5 text-amber-100 shadow-[inset_0_0_0_1px_rgba(251,191,36,0.12)]",
-  "border-sky-500/35 bg-sky-500/5 text-sky-100 shadow-[inset_0_0_0_1px_rgba(96,165,250,0.12)]",
+  "border-blue-500/35 bg-blue-500/5 text-blue-100 shadow-[inset_0_0_0_1px_rgba(59,130,246,0.12)]",
+  "border-fuchsia-500/35 bg-fuchsia-500/5 text-fuchsia-100 shadow-[inset_0_0_0_1px_rgba(217,70,239,0.12)]",
 ];
 
 function getPartyHost(): string | null {
@@ -243,6 +253,25 @@ function shortRoomCode(roomId: string): string {
   return cleaned.slice(0, 8).toUpperCase();
 }
 
+/** Color indices 0–5 already committed by other players who finished lobby setup. */
+function lobbyTakenColorIndices(snapshot: RoomSnapshot | null, selfConnectionId: string | null): Set<number> {
+  const taken = new Set<number>();
+  if (!snapshot || snapshot.phase !== "lobby" || !selfConnectionId) return taken;
+  for (const p of snapshot.players) {
+    if (p.connectionId === selfConnectionId) continue;
+    if (!p.profileApplied) continue;
+    taken.add(((p.colorIndex % 6) + 6) % 6);
+  }
+  return taken;
+}
+
+function firstFreeLobbyColor(taken: ReadonlySet<number>): number {
+  for (let i = 0; i < 6; i++) {
+    if (!taken.has(i)) return i;
+  }
+  return 0;
+}
+
 function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return "?";
@@ -257,7 +286,6 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
   const [error, setError] = useState<string | null>(null);
   const [callsignDraft, setCallsignDraft] = useState(() => readStoredCallsign());
   const [colorDraft, setColorDraft] = useState(0);
-  const [colorModalOpen, setColorModalOpen] = useState(false);
   const [copyDone, setCopyDone] = useState(false);
   const [actionHint, setActionHint] = useState<string | null>(null);
   const [eliminatedOverlayDismissed, setEliminatedOverlayDismissed] = useState(false);
@@ -270,6 +298,25 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
   const lobbyColorHydrated = useRef(false);
   const lobbySettingsDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [resumeMeta, setResumeMeta] = useState<ResumeMeta | null>(() => readResumeMeta(roomId));
+  /** Desktop: keep match settings expanded for dashboard scan; mobile stays user-controlled */
+  const [matchSettingsPanelOpen, setMatchSettingsPanelOpen] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const sync = () => {
+      setMatchSettingsPanelOpen(mq.matches);
+    };
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
+
+  useEffect(() => {
+    if (snapshot?.phase !== "lobby" || typeof window === "undefined") return;
+    /* eslint-disable-next-line react-hooks/set-state-in-effect -- sync match settings panel with viewport when entering lobby */
+    setMatchSettingsPanelOpen(window.matchMedia("(min-width: 1024px)").matches);
+  }, [snapshot?.phase]);
 
   useEffect(() => {
     if (snapshot?.phase === "lobby") {
@@ -359,7 +406,7 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
     };
     const onError = () => {
       setStatus("error");
-      setError("Connection lost — check PartyKit is running.");
+      setError("Connection lost. Check PartyKit is running.");
     };
 
     const onMessage = (ev: MessageEvent) => {
@@ -455,7 +502,14 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
     if (lobbyColorHydrated.current) return;
     lobbyColorHydrated.current = true;
     const stored = readStoredLobbyColor();
-    setColorDraft(stored !== null ? stored : me.playerIndex % 6);
+    const taken = lobbyTakenColorIndices(snapshot, myConnectionId);
+    let pick = stored !== null ? stored : me.playerIndex % 6;
+    pick = ((pick % 6) + 6) % 6;
+    if (taken.has(pick)) {
+      pick = firstFreeLobbyColor(taken);
+      writeStoredLobbyColor(pick);
+    }
+    setColorDraft(pick);
     /* eslint-enable react-hooks/set-state-in-effect */
   }, [snapshot, myConnectionId]);
 
@@ -530,12 +584,41 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
 
   const header = roomHeaderCopy(snapshot?.phase);
 
+  const myLobbyRow =
+    snapshot && myConnectionId
+      ? snapshot.players.find((p) => p.connectionId === myConnectionId)
+      : undefined;
+  const lobbyTakenColors = useMemo(
+    () => lobbyTakenColorIndices(snapshot ?? null, myConnectionId),
+    [snapshot, myConnectionId]
+  );
+
+  useEffect(() => {
+    if (snapshot?.phase !== "lobby" || !myConnectionId) return;
+    const me = snapshot.players.find((p) => p.connectionId === myConnectionId);
+    if (!me || me.profileApplied) return;
+    const d = ((colorDraft % 6) + 6) % 6;
+    if (!lobbyTakenColors.has(d)) return;
+    const next = firstFreeLobbyColor(lobbyTakenColors);
+    /* eslint-disable-next-line react-hooks/set-state-in-effect -- avoid Ready Up while draft matches a taken color */
+    setColorDraft(next);
+    writeStoredLobbyColor(next);
+  }, [snapshot, myConnectionId, colorDraft, lobbyTakenColors]);
+
+  const needsLobbySetupModal = Boolean(
+    isLobby &&
+      snapshot &&
+      status === "open" &&
+      myConnectionId &&
+      (!myLobbyRow || !myLobbyRow.profileApplied)
+  );
+
   return (
     <div className="flex flex-col gap-8">
       <header
         className={
           isLobby
-            ? "rounded-2xl border border-white/[0.06] bg-gradient-to-b from-slate-900/50 to-transparent pb-8 pl-5 pr-2 pt-1 md:pb-8 md:pl-8 md:pr-3 md:pt-1"
+            ? "rounded-2xl border border-white/[0.06] bg-gradient-to-b from-slate-900/50 to-transparent px-4 pb-8 pt-1 md:px-6 md:pb-8 md:pt-1"
             : "rounded-2xl border border-cyan-500/10 bg-gradient-to-br from-slate-900/60 via-slate-950/40 to-transparent px-4 py-6 md:px-6 md:py-8"
         }
       >
@@ -560,7 +643,7 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
         <div
           role="status"
           className={`rounded-xl border border-amber-500/35 bg-amber-950/55 px-4 py-3 text-sm text-amber-100 shadow-lg shadow-amber-950/20 backdrop-blur-sm md:text-sm ${
-            isLobby ? "mx-auto w-full max-w-3xl" : ""
+            isLobby ? "w-full" : ""
           }`}
         >
           {actionHint}
@@ -568,7 +651,7 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
       )}
 
       {snapshot && !isLobby && (
-        <div className="relative mx-auto w-full max-w-6xl flex flex-col gap-4">
+        <div className="relative mx-auto w-full max-w-[min(100%,80rem)] flex flex-col gap-4">
           <ReconnectGraceBanner players={snapshot.players} />
           <GameBattleView
             snapshot={snapshot}
@@ -587,7 +670,7 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
             >
               <div className="w-full max-w-md rounded-2xl border border-rose-500/35 bg-slate-950/95 p-6 shadow-[0_0_40px_-10px_rgba(251,113,133,0.35)]">
                 <p id="eliminated-title" className="text-xl font-semibold text-rose-100 md:text-lg">
-                  Territory lost — you are eliminated
+                  Territory lost. You are eliminated
                 </p>
                 <p className="mt-3 text-base leading-relaxed text-slate-400 md:text-sm">
                   You no longer control any regions. You can still watch the operation until it concludes.
@@ -690,13 +773,133 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
 
       {snapshot && isLobby && (
       <>
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 lg:gap-7">
+      {needsLobbySetupModal ? (
+        <div className="fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-950/92 backdrop-blur-md sm:p-6">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="lobby-setup-title"
+            className="w-full max-w-md rounded-2xl border border-cyan-500/25 bg-gradient-to-b from-slate-900/98 to-slate-950 p-6 shadow-2xl shadow-black/50 sm:rounded-2xl sm:p-7"
+          >
+            <div className="flex items-start gap-3">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-cyan-500/25 bg-cyan-500/10 text-cyan-300">
+                <User className="h-5 w-5" aria-hidden />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p id="lobby-setup-title" className="text-lg font-semibold tracking-tight text-slate-50">
+                  Set up your seat
+                </p>
+                <p className="mt-1 text-sm leading-relaxed text-slate-400">
+                  Choose a callsign and tactical color, then tap Ready Up. Invite friends from the Session panel on the
+                  main lobby.
+                </p>
+              </div>
+            </div>
+
+            {!myLobbyRow ? (
+              <div className="mt-6 flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-slate-950/50 py-8 text-sm text-slate-400">
+                <Loader2 className="h-5 w-5 shrink-0 animate-spin text-cyan-500/70" aria-hidden />
+                Taking your place at the table…
+              </div>
+            ) : (
+              <div className="mt-7 flex flex-col gap-0">
+                <div>
+                  <div className="flex items-center justify-between gap-3">
+                    <label htmlFor="lobby-setup-callsign" className="text-sm font-medium text-slate-200">
+                      Callsign
+                    </label>
+                    <span className="tabular-nums font-mono text-[11px] text-slate-500" aria-live="polite">
+                      {callsignDraft.length}/{MAX_CALLSIGN}
+                    </span>
+                  </div>
+                  <input
+                    id="lobby-setup-callsign"
+                    type="text"
+                    maxLength={MAX_CALLSIGN}
+                    autoComplete="off"
+                    autoFocus
+                    value={callsignDraft}
+                    onChange={(e) => setCallsignDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") applyCallsign();
+                    }}
+                    placeholder="e.g. Frostline"
+                    disabled={status !== "open"}
+                    className="mt-2.5 h-12 w-full rounded-xl border border-white/12 bg-slate-950/90 px-3.5 text-[15px] leading-none text-slate-100 placeholder:text-slate-600 focus:border-cyan-500/50 focus:outline-none focus:ring-2 focus:ring-cyan-500/20 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm"
+                  />
+                </div>
+
+                <fieldset className="mt-6 min-w-0 border-0 p-0">
+                  <legend className="text-sm font-medium text-slate-200">Tactical color</legend>
+                  <p className="mt-1 text-xs leading-relaxed text-slate-500">
+                    Six distinct colors on the map. Slots already taken by someone who tapped Ready Up are locked.
+                  </p>
+                  <div
+                    className="mt-3.5 grid grid-cols-3 gap-2 sm:grid-cols-6 sm:gap-2.5"
+                    role="group"
+                    aria-label="Tactical color"
+                  >
+                    {PLAYER_UI_SWATCHES.map((swatch, idx) => {
+                      const selected = colorDraft % 6 === idx;
+                      const takenByOther = lobbyTakenColors.has(idx);
+                      return (
+                        <button
+                          key={idx}
+                          type="button"
+                          disabled={status !== "open" || takenByOther}
+                          onClick={() => setColorDraft(idx)}
+                          aria-pressed={selected}
+                          aria-label={`${PLAYER_COLOR_LABELS[idx] ?? `Color ${idx + 1}`}${selected ? ", selected" : ""}${takenByOther ? ", taken by another player" : ""}`}
+                          className={`relative flex h-12 items-center justify-center rounded-xl border transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-500/55 disabled:cursor-not-allowed ${
+                            takenByOther
+                              ? "border-white/5 bg-slate-950/40 opacity-45 saturate-[0.35]"
+                              : selected
+                                ? "border-cyan-400/65 bg-slate-900/85 shadow-[inset_0_0_0_1px_rgba(34,211,238,0.2)]"
+                                : "border-white/10 bg-slate-950/60 hover:border-white/18 hover:bg-slate-900/70"
+                          }`}
+                        >
+                          <span
+                            className={`h-8 w-8 rounded-full border border-black/30 shadow-inner ${
+                              selected && !takenByOther
+                                ? "ring-2 ring-cyan-400 ring-offset-2 ring-offset-slate-950"
+                                : "ring-1 ring-white/15"
+                            }`}
+                            style={{ backgroundColor: swatch }}
+                          />
+                          {takenByOther && (
+                            <span className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-xl bg-slate-950/55">
+                              <Ban className="h-4 w-4 text-slate-400" aria-hidden />
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </fieldset>
+
+                <button
+                  type="button"
+                  onClick={applyCallsign}
+                  disabled={
+                    status !== "open" ||
+                    lobbyTakenColors.has(((colorDraft % 6) + 6) % 6)
+                  }
+                  className="mt-6 h-12 w-full rounded-xl border border-cyan-500/50 bg-cyan-500/20 text-sm font-semibold text-cyan-50 transition hover:bg-cyan-500/28 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-500/55 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  Ready Up
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      ) : (
+      <div className="flex w-full flex-col gap-6 lg:mx-0 lg:grid lg:max-w-none lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.9fr)] lg:gap-8">
       <motion.section
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.3 }}
         aria-labelledby="lobby-session-heading"
-        className="relative overflow-hidden rounded-2xl border border-cyan-500/15 bg-gradient-to-br from-slate-900/95 via-slate-950/98 to-slate-900/90 p-6 shadow-[0_0_56px_-22px_rgba(34,211,238,0.22)] backdrop-blur-md md:p-8"
+        className={`${LOBBY_WIDGET_SESSION} lg:col-span-2`}
       >
         <div
           className="pointer-events-none absolute inset-0 opacity-[0.07]"
@@ -708,13 +911,13 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
         />
         <div className="relative flex flex-col gap-6">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center rounded-full border border-cyan-500/25 bg-cyan-500/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-cyan-200/90">
-              Step 1
+            <span className="inline-flex items-center rounded-md border border-cyan-500/25 bg-cyan-500/10 px-2 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-wider text-cyan-200/90">
+              Session
             </span>
             <span className="text-xs font-medium text-slate-500">Invite your squad</span>
           </div>
 
-          <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
+          <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between lg:gap-8">
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2 text-slate-500">
                 <Hash className="h-4 w-4 shrink-0 text-cyan-500/70" aria-hidden />
@@ -780,148 +983,14 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
       <motion.section
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.3, delay: 0.05 }}
-        aria-labelledby="lobby-profile-heading"
-        className="rounded-2xl border border-white/10 bg-slate-900/55 p-5 shadow-lg shadow-black/20 backdrop-blur-md md:p-6"
-      >
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center rounded-full border border-violet-500/25 bg-violet-500/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-violet-200/90">
-            Step 2
-          </span>
-          <span className="text-xs font-medium text-slate-500">Your profile</span>
-        </div>
-        <div className="mt-4 flex gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-slate-950/60 text-slate-400">
-            <User className="h-5 w-5" aria-hidden />
-          </div>
-          <div className="min-w-0 flex-1">
-            <h2 id="lobby-profile-heading" className="text-base font-semibold text-slate-100">
-              Callsign &amp; color
-            </h2>
-            <p className="mt-1 text-sm leading-relaxed text-slate-500">
-              Choose how you appear on the map and roster. Saved locally on this device until you Apply.
-            </p>
-          </div>
-        </div>
-        <div className="mt-5 flex flex-col gap-4">
-          <div>
-            <div className="flex items-baseline justify-between gap-2">
-              <label htmlFor="callsign" className="text-sm font-medium text-slate-300">
-                Callsign
-              </label>
-              <span className="font-mono text-[10px] text-slate-600" aria-live="polite">
-                {callsignDraft.length}/{MAX_CALLSIGN}
-              </span>
-            </div>
-            <input
-              id="callsign"
-              type="text"
-              maxLength={MAX_CALLSIGN}
-              autoComplete="off"
-              value={callsignDraft}
-              onChange={(e) => setCallsignDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") applyCallsign();
-              }}
-              placeholder="e.g. Frostline"
-              disabled={status !== "open"}
-              className="mt-2 min-h-12 w-full rounded-xl border border-white/10 bg-slate-950/85 px-4 text-base text-slate-100 placeholder:text-slate-600 focus:border-cyan-500/45 focus:outline-none focus:ring-2 focus:ring-cyan-500/25 disabled:cursor-not-allowed disabled:opacity-50 md:min-h-11 md:text-sm"
-            />
-          </div>
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-stretch">
-            <button
-              type="button"
-              onClick={() => setColorModalOpen(true)}
-              disabled={status !== "open"}
-              className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl border border-white/12 bg-slate-950/50 px-4 text-sm font-medium text-slate-200 transition hover:border-white/20 hover:bg-slate-900/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-500/45 disabled:cursor-not-allowed disabled:opacity-40 sm:flex-initial sm:min-w-[140px] md:min-h-11"
-            >
-              <span
-                className="h-6 w-6 shrink-0 rounded-full border-2 border-white/20 shadow-inner"
-                style={{ backgroundColor: PLAYER_TERRITORY_FILLS[colorDraft % 6] }}
-                aria-hidden
-              />
-              <Palette className="h-4 w-4 text-slate-400" aria-hidden />
-              Tactical color
-            </button>
-            <button
-              type="button"
-              onClick={applyCallsign}
-              disabled={status !== "open"}
-              className="inline-flex min-h-12 flex-1 items-center justify-center rounded-xl border border-cyan-500/45 bg-cyan-500/[0.18] px-6 text-sm font-semibold text-cyan-50 shadow-sm transition hover:bg-cyan-500/28 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-500/50 disabled:cursor-not-allowed disabled:opacity-40 sm:flex-initial sm:min-w-[120px] md:min-h-11"
-            >
-              Ready Up
-            </button>
-          </div>
-        </div>
-      </motion.section>
-
-      {colorModalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-4 backdrop-blur-sm sm:items-center"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="lobby-color-title"
-        >
-          <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-white/10 bg-gradient-to-b from-slate-900/98 to-slate-950 p-6 shadow-2xl shadow-black/50 sm:rounded-2xl">
-            <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-white/10 sm:hidden" aria-hidden />
-            <div className="flex items-start gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-slate-900/80">
-                <Palette className="h-5 w-5 text-cyan-400/90" aria-hidden />
-              </div>
-              <div className="min-w-0">
-                <p id="lobby-color-title" className="text-lg font-semibold text-slate-50">
-                  Tactical color
-                </p>
-                <p className="mt-1 text-sm leading-relaxed text-slate-400">
-                  Shown on the map and roster. Each color can only be used once after everyone saves.
-                </p>
-              </div>
-            </div>
-            <div className="mt-6 grid grid-cols-3 gap-2 sm:gap-3">
-              {PLAYER_TERRITORY_FILLS.map((fill, idx) => (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={() => {
-                    setColorDraft(idx);
-                    setColorModalOpen(false);
-                  }}
-                  className={`flex min-h-[4.5rem] flex-col items-center justify-center gap-2 rounded-2xl border-2 p-3 transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-500/50 md:min-h-[4.25rem] ${
-                    colorDraft === idx
-                      ? "border-cyan-400/80 bg-cyan-500/15 shadow-[0_0_20px_-8px_rgba(34,211,238,0.5)]"
-                      : "border-white/10 bg-slate-900/50 hover:border-white/25 hover:bg-slate-900/80"
-                  }`}
-                >
-                  <span
-                    className="h-11 w-11 rounded-full border border-white/15 shadow-md ring-2 ring-black/20"
-                    style={{ backgroundColor: fill }}
-                  />
-                  <span className="font-mono text-[10px] font-medium text-slate-500">Slot {idx + 1}</span>
-                </button>
-              ))}
-            </div>
-            <button
-              type="button"
-              onClick={() => setColorModalOpen(false)}
-              className="mt-6 inline-flex min-h-12 w-full items-center justify-center rounded-xl border border-white/12 bg-white/5 px-5 text-sm font-semibold text-slate-200 transition hover:bg-white/10 md:min-h-11"
-            >
-              Cancel
-            </button>
-          </div>
-        </div>
-      )}
-
-      <motion.section
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.3, delay: 0.1 }}
         aria-labelledby="lobby-roster-heading"
-        className="rounded-2xl border border-white/10 bg-slate-900/45 p-5 shadow-lg shadow-black/15 backdrop-blur-md md:p-6"
+        className={`${LOBBY_WIDGET} flex flex-col lg:col-start-1 lg:row-start-2 lg:min-h-0`}
       >
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-emerald-200/90">
-              Step 3
+            <span className="inline-flex items-center rounded-md border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-wider text-emerald-200/90">
+              Squad
             </span>
             <span className="text-xs font-medium text-slate-500">Who&apos;s here</span>
           </div>
@@ -940,15 +1009,18 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
             <h2 id="lobby-roster-heading" className="text-base font-semibold text-slate-100">
               Squad roster
             </h2>
-            <p className="mt-0.5 text-sm text-slate-500">Live list — updates when players join or save their profile.</p>
+            <p className="mt-0.5 text-sm text-slate-500">Live list: updates when players join or save their profile.</p>
           </div>
         </div>
-        <ul className="mt-5 flex flex-col gap-2.5" aria-label="Players in lobby">
+        <ul
+          className="mt-5 flex flex-col gap-2.5 lg:min-h-0 lg:flex-1 lg:max-h-[min(55vh,32rem)] lg:overflow-y-auto lg:pr-1"
+          aria-label="Players in lobby"
+        >
           {!snapshot || snapshot.players.length === 0 ? (
             <li className="rounded-xl border border-dashed border-white/12 bg-slate-950/35 px-4 py-10 text-center">
               <Users className="mx-auto h-8 w-8 text-slate-600" aria-hidden />
               <p className="mt-3 text-sm font-medium text-slate-400">No one here yet</p>
-              <p className="mt-1 text-xs text-slate-600">Share the invite link — players appear as they connect.</p>
+              <p className="mt-1 text-xs text-slate-600">Share the invite link: players appear as they connect.</p>
             </li>
           ) : (
             snapshot.players.map((p) => {
@@ -1013,7 +1085,7 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.3, delay: 0.12 }}
-        className="relative overflow-hidden rounded-2xl border border-cyan-500/20 bg-gradient-to-br from-slate-900/85 via-slate-950/95 to-slate-900/70 shadow-[0_0_48px_-20px_rgba(34,211,238,0.18)] backdrop-blur-md"
+        className="relative overflow-hidden rounded-2xl border border-cyan-500/20 bg-gradient-to-br from-slate-900/85 via-slate-950/95 to-slate-900/70 shadow-[0_0_48px_-20px_rgba(34,211,238,0.18)] backdrop-blur-md lg:col-start-2 lg:row-start-2 lg:min-h-0 lg:self-start"
       >
         <div
           className="pointer-events-none absolute inset-0 opacity-[0.06]"
@@ -1025,12 +1097,14 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
         />
         <details
           id="match-settings-panel"
+          open={matchSettingsPanelOpen}
+          onToggle={(e) => setMatchSettingsPanelOpen(e.currentTarget.open)}
           className="group/match relative open:[&_summary]:border-b open:[&_summary]:border-white/5"
         >
           <summary className="list-none cursor-pointer px-5 py-5 transition hover:bg-white/[0.02] md:px-6 md:py-6 [&::-webkit-details-marker]:hidden">
             <div className="mb-4 flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center rounded-full border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-cyan-200/90">
-                Step 4
+              <span className="inline-flex items-center rounded-md border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-wider text-cyan-200/90">
+                Rules
               </span>
               <span className="text-xs font-medium text-slate-500">House rules</span>
             </div>
@@ -1082,26 +1156,26 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
           </summary>
 
         <div
-          className={`relative flex flex-col gap-6 border-t border-white/5 px-5 py-5 md:px-6 md:py-6 ${!isHost ? "opacity-[0.92]" : ""}`}
+          className={`relative flex flex-col gap-4 border-t border-white/5 px-5 py-5 md:px-6 md:py-6 ${!isHost ? "opacity-[0.92]" : ""}`}
         >
-          <p className="-mt-1 max-w-xl text-pretty text-sm leading-relaxed text-slate-400">
+          <p className="max-w-2xl text-pretty text-sm leading-relaxed text-slate-400">
             Configure how this room plays before launch. Everyone sees the same values; only the host can change them.
           </p>
           {/* Bonus spins */}
-          <div className="rounded-xl border border-white/10 bg-slate-950/35 p-4 shadow-inner shadow-black/20 md:p-5">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="rounded-xl border border-white/10 bg-slate-950/40 p-4 shadow-inner shadow-black/25 md:p-5">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
               <div className="flex min-w-0 gap-3">
-                <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-fuchsia-500/10 text-fuchsia-300/90">
+                <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-fuchsia-500/12 text-fuchsia-300 ring-1 ring-fuchsia-500/20">
                   <Sparkles className="h-4 w-4" aria-hidden />
                 </div>
-                <div>
+                <div className="min-w-0 pt-0.5">
                   <p className="font-medium text-slate-100">Bonus wheel</p>
-                  <p className="mt-0.5 text-sm text-slate-500">
+                  <p className="mt-1 text-sm leading-relaxed text-slate-500">
                     Earn a spin phase next turn by capturing enough territories in one turn.
                   </p>
                 </div>
               </div>
-              <label className="relative inline-flex cursor-pointer items-center gap-3 sm:shrink-0">
+              <label className="relative inline-flex shrink-0 cursor-pointer items-center gap-3 self-start sm:pt-1">
                 <span className="sr-only">Enable bonus spins</span>
                 <input
                   type="checkbox"
@@ -1115,12 +1189,12 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
                   }}
                 />
                 <span
-                  className="relative h-7 w-12 shrink-0 rounded-full border border-white/10 bg-slate-800 transition-colors peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-cyan-500/60 peer-disabled:cursor-not-allowed peer-disabled:opacity-50 peer-checked:border-cyan-500/40 peer-checked:bg-cyan-600/85 peer-checked:[&>span]:translate-x-[1.15rem]"
+                  className="relative h-8 w-[3.25rem] shrink-0 rounded-full border border-white/10 bg-slate-800/90 transition-colors peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-fuchsia-500/55 peer-disabled:cursor-not-allowed peer-disabled:opacity-50 peer-checked:border-fuchsia-400/45 peer-checked:bg-fuchsia-600/90 peer-checked:[&>span]:translate-x-[1.25rem]"
                   aria-hidden
                 >
-                  <span className="pointer-events-none absolute left-0.5 top-0.5 block h-6 w-6 rounded-full bg-white shadow-sm transition-transform duration-200 ease-out" />
+                  <span className="pointer-events-none absolute left-0.5 top-0.5 block h-7 w-7 rounded-full bg-white shadow-sm transition-transform duration-200 ease-out" />
                 </span>
-                <span className="text-sm font-medium text-slate-300 tabular-nums" aria-hidden>
+                <span className="min-w-[2rem] text-sm font-medium text-slate-300 tabular-nums" aria-hidden>
                   {displayLobbySettings.bonusSpinsEnabled ? "On" : "Off"}
                 </span>
               </label>
@@ -1132,42 +1206,40 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
                 role="group"
                 aria-labelledby="spin-threshold-label"
               >
-                <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-                  <div className="min-w-0 max-w-md">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+                  <div className="min-w-0 flex-1">
                     <p id="spin-threshold-label" className="text-sm font-medium text-slate-200">
                       Captures needed per turn
                     </p>
-                    <p className="mt-1 text-sm text-slate-500">
+                    <p className="mt-1 text-sm leading-relaxed text-slate-500">
                       How many territories you must capture in a single turn to unlock the bonus wheel for your next
                       turn.
                     </p>
                   </div>
-                  <div className="flex flex-col gap-2 sm:items-end">
+                  <div className="flex shrink-0 items-center gap-2.5 sm:justify-end">
                     <label htmlFor="spin-threshold" className="sr-only">
                       Captures per spin bonus (1 to 10)
                     </label>
-                    <div className="flex items-center gap-2">
-                      <input
-                        id="spin-threshold"
-                        type="number"
-                        inputMode="numeric"
-                        min={1}
-                        max={10}
-                        aria-describedby="spin-threshold-hint"
-                        className="min-h-11 w-[4.5rem] rounded-lg border border-white/10 bg-slate-950/90 px-3 py-2 text-center font-mono text-base tabular-nums text-slate-100 shadow-inner shadow-black/30 transition placeholder:text-slate-600 focus-visible:border-cyan-500/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500/35 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm"
-                        value={displayLobbySettings.territoriesPerSpinBonus}
-                        disabled={!isHost || status !== "open"}
-                        onChange={(e) => {
-                          const v = parseInt(e.target.value, 10);
-                          const n = Number.isFinite(v) ? Math.min(10, Math.max(1, v)) : 1;
-                          setLobbySettingsDraft((s) => ({ ...s, territoriesPerSpinBonus: n }));
-                          queueLobbyNumericSettings({ territoriesPerSpinBonus: n });
-                        }}
-                      />
-                      <span id="spin-threshold-hint" className="text-xs text-slate-500">
-                        1–10
-                      </span>
-                    </div>
+                    <input
+                      id="spin-threshold"
+                      type="number"
+                      inputMode="numeric"
+                      min={1}
+                      max={10}
+                      aria-describedby="spin-threshold-hint"
+                      className="h-11 w-[4.75rem] shrink-0 rounded-lg border border-white/12 bg-slate-900/90 px-2 text-center font-mono text-base tabular-nums text-slate-100 shadow-inner shadow-black/30 transition focus-visible:border-fuchsia-500/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fuchsia-500/30 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm"
+                      value={displayLobbySettings.territoriesPerSpinBonus}
+                      disabled={!isHost || status !== "open"}
+                      onChange={(e) => {
+                        const v = parseInt(e.target.value, 10);
+                        const n = Number.isFinite(v) ? Math.min(10, Math.max(1, v)) : 1;
+                        setLobbySettingsDraft((s) => ({ ...s, territoriesPerSpinBonus: n }));
+                        queueLobbyNumericSettings({ territoriesPerSpinBonus: n });
+                      }}
+                    />
+                    <span id="spin-threshold-hint" className="text-xs tabular-nums text-slate-500">
+                      1–10
+                    </span>
                   </div>
                 </div>
               </div>
@@ -1175,21 +1247,21 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
           </div>
 
           {/* Turbo attack default */}
-          <div className="rounded-xl border border-white/10 bg-slate-950/35 p-4 shadow-inner shadow-black/20 md:p-5">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="rounded-xl border border-white/10 bg-slate-950/40 p-4 shadow-inner shadow-black/25 md:p-5">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
               <div className="flex min-w-0 gap-3">
-                <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-500/10 text-amber-300/90">
+                <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-emerald-500/12 text-emerald-300 ring-1 ring-emerald-500/20">
                   <Zap className="h-4 w-4" aria-hidden />
                 </div>
-                <div>
+                <div className="min-w-0 pt-0.5">
                   <p className="font-medium text-slate-100">Turbo attack default</p>
-                  <p className="mt-0.5 text-sm text-slate-500">
+                  <p className="mt-1 text-sm leading-relaxed text-slate-500">
                     When on, attacks start in turbo (multi-roll) mode; turn off so everyone starts in classic
                     single-roll until they enable turbo in the HUD.
                   </p>
                 </div>
               </div>
-              <label className="relative inline-flex cursor-pointer items-center gap-3 sm:shrink-0">
+              <label className="relative inline-flex shrink-0 cursor-pointer items-center gap-3 self-start sm:pt-1">
                 <span className="sr-only">Turbo attack on by default</span>
                 <input
                   type="checkbox"
@@ -1203,92 +1275,90 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
                   }}
                 />
                 <span
-                  className="relative h-7 w-12 shrink-0 rounded-full border border-white/10 bg-slate-800 transition-colors peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-cyan-500/60 peer-disabled:cursor-not-allowed peer-disabled:opacity-50 peer-checked:border-amber-500/40 peer-checked:bg-amber-600/85 peer-checked:[&>span]:translate-x-[1.15rem]"
+                  className="relative h-8 w-[3.25rem] shrink-0 rounded-full border border-white/10 bg-slate-800/90 transition-colors peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-emerald-500/55 peer-disabled:cursor-not-allowed peer-disabled:opacity-50 peer-checked:border-emerald-400/45 peer-checked:bg-emerald-600/90 peer-checked:[&>span]:translate-x-[1.25rem]"
                   aria-hidden
                 >
-                  <span className="pointer-events-none absolute left-0.5 top-0.5 block h-6 w-6 rounded-full bg-white shadow-sm transition-transform duration-200 ease-out" />
+                  <span className="pointer-events-none absolute left-0.5 top-0.5 block h-7 w-7 rounded-full bg-white shadow-sm transition-transform duration-200 ease-out" />
                 </span>
-                <span className="text-sm font-medium text-slate-300 tabular-nums" aria-hidden>
+                <span className="min-w-[2rem] text-sm font-medium text-slate-300 tabular-nums" aria-hidden>
                   {displayLobbySettings.turboAttackByDefault ? "On" : "Off"}
                 </span>
               </label>
             </div>
           </div>
 
-          {/* Starting armies */}
-          <div className="grid gap-6 md:grid-cols-2 md:items-start">
-            <div className="rounded-xl border border-white/10 bg-slate-950/35 p-4 md:p-5">
+          {/* Starting armies + tip */}
+          <div className="grid gap-4 md:grid-cols-2 md:items-stretch">
+            <div className="flex min-h-0 flex-col rounded-xl border border-white/10 bg-slate-950/40 p-4 shadow-inner shadow-black/25 md:p-5">
               <label htmlFor="starting-armies" className="text-sm font-medium text-slate-200">
                 Starting armies (each player)
               </label>
-              <p className="mt-1 text-sm text-slate-500">
+              <p className="mt-1 flex-1 text-sm leading-relaxed text-slate-500">
                 Total armies each player places during setup claim and deploy.
               </p>
-              <div className="mt-4 flex flex-wrap items-end gap-3">
-                <div className="relative">
-                  <label htmlFor="starting-armies" className="sr-only">
-                    Starting armies per player, 1 to 99
-                  </label>
-                  <input
-                    id="starting-armies"
-                    type="number"
-                    inputMode="numeric"
-                    min={1}
-                    max={99}
-                    aria-describedby="starting-armies-hint"
-                    className="min-h-11 w-[5.25rem] rounded-lg border border-white/10 bg-slate-950/90 px-3 py-2 text-center font-mono text-lg tabular-nums text-slate-100 shadow-inner shadow-black/30 transition focus-visible:border-cyan-500/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500/35 disabled:cursor-not-allowed disabled:opacity-50 md:text-base"
-                    value={displayLobbySettings.startingArmiesPerPlayer}
-                    disabled={!isHost || status !== "open"}
-                    onChange={(e) => {
-                      const v = parseInt(e.target.value, 10);
-                      const n = Number.isFinite(v) ? Math.min(99, Math.max(1, v)) : 8;
-                      setLobbySettingsDraft((s) => ({ ...s, startingArmiesPerPlayer: n }));
-                      queueLobbyNumericSettings({ startingArmiesPerPlayer: n });
-                    }}
-                  />
-                </div>
-                <p id="starting-armies-hint" className="pb-1 text-xs text-slate-500">
+              <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-white/5 pt-4">
+                <label htmlFor="starting-armies" className="sr-only">
+                  Starting armies per player, 1 to 99
+                </label>
+                <input
+                  id="starting-armies"
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={99}
+                  aria-describedby="starting-armies-hint"
+                  className="h-11 w-[4.75rem] rounded-lg border border-white/12 bg-slate-900/90 px-2 text-center font-mono text-base tabular-nums text-slate-100 shadow-inner shadow-black/30 transition focus-visible:border-cyan-500/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500/25 disabled:cursor-not-allowed disabled:opacity-50 md:text-lg"
+                  value={displayLobbySettings.startingArmiesPerPlayer}
+                  disabled={!isHost || status !== "open"}
+                  onChange={(e) => {
+                    const v = parseInt(e.target.value, 10);
+                    const n = Number.isFinite(v) ? Math.min(99, Math.max(1, v)) : 8;
+                    setLobbySettingsDraft((s) => ({ ...s, startingArmiesPerPlayer: n }));
+                    queueLobbyNumericSettings({ startingArmiesPerPlayer: n });
+                  }}
+                />
+                <p id="starting-armies-hint" className="text-xs leading-snug text-slate-500">
                   Range 1–99 · affects setup length
                 </p>
               </div>
-              <p className="mt-3 text-xs leading-relaxed text-slate-600 md:hidden">
+              <p className="mt-4 text-xs leading-relaxed text-slate-600 md:hidden">
                 Tip: lower counts speed up claims; higher counts allow heavier opening stacks.
               </p>
             </div>
 
-            <div className="hidden rounded-xl border border-dashed border-white/10 bg-slate-950/20 p-4 md:block md:p-5">
-              <p className="text-sm font-medium text-slate-300">Tip</p>
-              <p className="mt-2 text-sm leading-relaxed text-slate-500">
+            <aside className="hidden min-h-0 flex-col rounded-xl border border-white/10 bg-slate-950/40 p-4 shadow-inner shadow-black/25 md:flex md:p-5">
+              <p className="text-sm font-medium text-slate-200">Tip</p>
+              <p className="mt-2 flex-1 text-sm leading-relaxed text-slate-500">
                 Lower army counts speed up the claim phase; higher counts allow heavier opening stacks. Align with your
                 squad’s preferred pace.
               </p>
-            </div>
+            </aside>
           </div>
 
-          <details className="group/adv rounded-xl border border-white/10 bg-slate-950/30 open:border-cyan-500/25 open:bg-slate-950/45">
-            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-4 text-left transition hover:bg-white/[0.03] [&::-webkit-details-marker]:hidden">
-              <span className="flex items-center gap-3">
-                <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-800/80 text-slate-400 ring-1 ring-white/10">
+          <details className="group/adv overflow-hidden rounded-xl border border-white/10 bg-slate-950/40 shadow-inner shadow-black/25 open:border-white/15">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-4 text-left transition hover:bg-white/[0.04] md:px-5 [&::-webkit-details-marker]:hidden">
+              <span className="flex min-w-0 items-center gap-3">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-slate-800/90 text-slate-400 ring-1 ring-white/10">
                   <ChevronDown
                     className="h-4 w-4 transition-transform duration-200 group-open/adv:rotate-180"
                     aria-hidden
                   />
                 </span>
-                <span>
+                <span className="min-w-0">
                   <span className="block text-sm font-semibold text-slate-100">Advanced</span>
-                  <span className="mt-0.5 block text-xs text-slate-500">Setup claim pacing (optional)</span>
+                  <span className="mt-0.5 block text-xs leading-snug text-slate-500">Setup claim pacing (optional)</span>
                 </span>
               </span>
             </summary>
-            <div className="border-t border-white/10 px-4 pb-5 pt-1">
+            <div className="border-t border-white/10 px-4 pb-5 pt-4 md:px-5">
               <label htmlFor="placements-per-round" className="text-sm font-medium text-slate-200">
                 Placements per setup round
               </label>
-              <p className="mt-1 text-sm text-slate-500">
+              <p className="mt-1 text-sm leading-relaxed text-slate-500">
                 How many placement actions a player may take during setup claim before the turn passes to the next
                 player.
               </p>
-              <div className="mt-4 flex flex-wrap items-end gap-3">
+              <div className="mt-4 flex flex-wrap items-center gap-3">
                 <input
                   id="placements-per-round"
                   type="number"
@@ -1296,7 +1366,7 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
                   min={1}
                   max={10}
                   aria-describedby="placements-hint"
-                  className="min-h-11 w-[4.5rem] rounded-lg border border-white/10 bg-slate-950/90 px-3 py-2 text-center font-mono text-base tabular-nums text-slate-100 shadow-inner shadow-black/30 transition focus-visible:border-cyan-500/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500/35 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm"
+                  className="h-11 w-[4.75rem] rounded-lg border border-white/12 bg-slate-900/90 px-2 text-center font-mono text-base tabular-nums text-slate-100 shadow-inner shadow-black/30 transition focus-visible:border-slate-400/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/10 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm"
                   value={displayLobbySettings.setupPlacementsPerTurn}
                   disabled={!isHost || status !== "open"}
                   onChange={(e) => {
@@ -1306,7 +1376,7 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
                     queueLobbyNumericSettings({ setupPlacementsPerTurn: n });
                   }}
                 />
-                <p id="placements-hint" className="pb-1 text-xs text-slate-500">
+                <p id="placements-hint" className="text-xs leading-snug text-slate-500">
                   1–10 · default 1 is classic Risk-style turns
                 </p>
               </div>
@@ -1320,11 +1390,11 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
         <motion.section
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
-          className="overflow-hidden rounded-2xl border border-emerald-500/35 bg-gradient-to-br from-emerald-950/50 via-slate-950/80 to-slate-950/90 p-6 shadow-[0_0_40px_-16px_rgba(52,211,153,0.35)] backdrop-blur-md md:p-7"
+          className="overflow-hidden rounded-2xl border border-emerald-500/35 bg-gradient-to-br from-emerald-950/50 via-slate-950/80 to-slate-950/90 p-6 shadow-[0_0_40px_-16px_rgba(52,211,153,0.35)] backdrop-blur-md md:p-7 lg:col-span-2 lg:row-start-3"
         >
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-emerald-200">
-              Step 5
+            <span className="inline-flex items-center rounded-md border border-emerald-400/30 bg-emerald-500/15 px-2 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-wider text-emerald-200">
+              Launch
             </span>
             <span className="text-xs font-medium text-emerald-200/70">Host only</span>
           </div>
@@ -1385,12 +1455,13 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
       )}
 
       </div>
+      )}
 
       </>
       )}
 
       {!snapshot && status === "open" && (
-        <p className="mx-auto flex max-w-3xl items-center justify-center gap-2 text-center text-sm text-slate-500">
+        <p className="flex w-full items-center justify-center gap-2 text-center text-sm text-slate-500">
           <Loader2 className="h-4 w-4 shrink-0 animate-spin text-slate-600" aria-hidden />
           Syncing channel…
         </p>
@@ -1412,7 +1483,7 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
   }
 
   return (
-    <div className="flex w-full max-w-5xl flex-col">
+    <div className="flex w-full max-w-none flex-col">
       <GameRoomInner key={roomId} roomId={roomId} host={host} />
     </div>
   );

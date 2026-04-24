@@ -107,7 +107,7 @@ function rollDice(count: number): number[] {
   return rolls.sort((a, b) => b - a);
 }
 
-/** 75%:1, 15%:2, 7%:3, 2%:4, 1%:5 — uniform 0–99. */
+/** 75%:1, 15%:2, 7%:3, 2%:4, 1%:5; uniform 0–99. */
 function rollBonusSpinTroops(): number {
   const u = new Uint32Array(1);
   crypto.getRandomValues(u);
@@ -145,7 +145,7 @@ function incrementCapturesTowardSpinBonus(session: GameSession, actorIndex: numb
   };
 }
 
-/** One new territory gained — count toward spin bonus threshold and mark spin credit for next turn when threshold met. */
+/** One new territory gained: count toward spin bonus threshold and mark spin credit for next turn when threshold met. */
 function recordTerritoryCaptureForSpinBonus(session: GameSession, playerIndex: number): GameSession {
   if (!session.gameRules.bonusSpinsEnabled) {
     return session;
@@ -845,7 +845,7 @@ function oneCombatRoundEnemy(
     lastCombat = {
       ...lastCombat,
       captured: true,
-      result: `Captured — choose armies to advance (${minMove}–${maxMove}).`,
+      result: `Captured: choose armies to advance (${minMove}–${maxMove}).`,
     };
     return {
       territoryState: newTs,
@@ -953,7 +953,7 @@ export function tryAttack(
     const lastCombat: LastCombat = {
       attackerRolls: [],
       defenderRolls: [],
-      result: `Unclaimed territory — choose armies to move in (1–${maxMove}). Confirm in the command panel.`,
+      result: `Unclaimed territory: choose armies to move in (1–${maxMove}). Confirm in the command panel.`,
       fromTerritoryId,
       toTerritoryId,
     };
@@ -1243,7 +1243,7 @@ export function resumeSeatByToken(
   return { ok: true, session: next };
 }
 
-/** Voluntary quit while still connected — keeps connectionId so the client can spectate as the same seat. */
+/** Voluntary quit while still connected: keeps connectionId so the client can spectate as the same seat. */
 export function markPlayerVoluntaryForfeit(session: GameSession, connectionId: string): GameSession {
   return {
     ...session,

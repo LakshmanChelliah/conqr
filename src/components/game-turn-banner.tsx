@@ -8,7 +8,7 @@ type Props = {
   myPlayerIndex: number | null;
 };
 
-/** Turn callout — kept above the map so instructions are visible first. */
+/** Turn callout: kept above the map so instructions are visible first. */
 export function GameTurnBanner({ snapshot, myPlayerIndex }: Props) {
   const { phase, playing, setup } = snapshot;
   const activeIdx = setup?.activePlayerIndex ?? playing?.activePlayerIndex;
@@ -80,7 +80,7 @@ export function GameTurnBanner({ snapshot, myPlayerIndex }: Props) {
         <p className="mt-2 text-base leading-relaxed text-slate-300 md:text-sm">
           {isMyTurn ? (
             <>
-              Reinforcement reserves from your territory count and any full continents you control — same formula as
+              Reinforcement reserves from your territory count and any full continents you control, same formula as
               the main game. Place{" "}
               <span className="font-mono font-semibold text-amber-200">{deployLeftSetup}</span> remaining (one tap = +1
               on a region you own). Place your full pool before the next seat acts.

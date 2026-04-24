@@ -6,12 +6,12 @@ import type PartySocket from "partysocket";
 import type { ClientToServerMessage, RoomSnapshot } from "@/types/game-room";
 
 const PLAYER_ACCENT = [
-  "border-cyan-500/35 bg-cyan-500/5 text-cyan-100 shadow-[inset_0_0_0_1px_rgba(34,211,238,0.12)]",
+  "border-red-500/35 bg-red-500/5 text-red-100 shadow-[inset_0_0_0_1px_rgba(239,68,68,0.12)]",
+  "border-amber-500/35 bg-amber-500/5 text-amber-100 shadow-[inset_0_0_0_1px_rgba(234,179,8,0.12)]",
+  "border-emerald-500/35 bg-emerald-500/5 text-emerald-100 shadow-[inset_0_0_0_1px_rgba(34,197,94,0.12)]",
   "border-violet-500/35 bg-violet-500/5 text-violet-100 shadow-[inset_0_0_0_1px_rgba(139,92,246,0.12)]",
-  "border-emerald-500/35 bg-emerald-500/5 text-emerald-100 shadow-[inset_0_0_0_1px_rgba(52,211,153,0.12)]",
-  "border-rose-500/35 bg-rose-500/5 text-rose-100 shadow-[inset_0_0_0_1px_rgba(251,113,133,0.12)]",
-  "border-amber-500/35 bg-amber-500/5 text-amber-100 shadow-[inset_0_0_0_1px_rgba(251,191,36,0.12)]",
-  "border-sky-500/35 bg-sky-500/5 text-sky-100 shadow-[inset_0_0_0_1px_rgba(96,165,250,0.12)]",
+  "border-blue-500/35 bg-blue-500/5 text-blue-100 shadow-[inset_0_0_0_1px_rgba(59,130,246,0.12)]",
+  "border-fuchsia-500/35 bg-fuchsia-500/5 text-fuchsia-100 shadow-[inset_0_0_0_1px_rgba(217,70,239,0.12)]",
 ];
 
 function initials(name: string): string {
@@ -91,7 +91,7 @@ export function InGameSquadRoster({
             const isYou =
               (myConnectionId !== null && p.connectionId === myConnectionId) ||
               (pendingResumePlayerIndex !== null && pendingResumePlayerIndex === p.playerIndex);
-            /** Match host seat — join order host is always player index 0 after start. */
+            /** Match host seat: join order host is always player index 0 after start. */
             const isHost = p.playerIndex === 0;
             const label = p.displayName.length > 0 ? p.displayName : isYou ? "Set your callsign" : "Recruit";
             const badge = p.displayName.length > 0 ? p.displayName : isYou ? "?" : "R";

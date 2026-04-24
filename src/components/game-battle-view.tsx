@@ -23,7 +23,7 @@ import type { ClientToServerMessage, RoomSnapshot } from "@/types/game-room";
 type Props = {
   snapshot: RoomSnapshot;
   myConnectionId: string | null;
-  /** While reconnecting, connection id is empty on the seat — match by stable seat index from stored resume meta. */
+  /** While reconnecting, connection id is empty on the seat: match by stable seat index from stored resume meta. */
   pendingResumePlayerIndex?: number | null;
   socketRef: React.RefObject<PartySocket | null>;
   /** When true, hide the combat dice overlay (e.g. game-over modal is taking focus). */
@@ -76,7 +76,7 @@ export function GameBattleView({
   const [captureArmies, setCaptureArmies] = useState(1);
 
   const playing = snapshot.playing;
-  /** Must not depend on `playing` — it is undefined during setup. */
+  /** Must not depend on `playing`: it is undefined during setup. */
   const activeTurnIndex = snapshot.setup?.activePlayerIndex ?? snapshot.playing?.activePlayerIndex;
   const isMyTurn =
     canControl &&

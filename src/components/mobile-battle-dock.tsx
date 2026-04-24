@@ -46,7 +46,7 @@ type Props = {
   children: React.ReactNode;
   /**
    * When false (e.g. mobile map fullscreen), the dock sits in normal layout below the map
-   * instead of overlaying it — more usable map area on small screens.
+   * instead of overlaying it: more usable map area on small screens.
    */
   overlayMap?: boolean;
 };
@@ -68,12 +68,12 @@ function isActivePlayerMyTurn(snapshot: RoomSnapshot, myPlayerIndex: number | nu
 }
 
 /**
- * Bottom sheet over the map on narrow viewports — instructions + interactive HUD.
+ * Bottom sheet over the map on narrow viewports: instructions + interactive HUD.
  * On each server snapshot (`revision`), the panel opens briefly then auto-hides unless the user dismisses it first.
  * If the user opens the tab from collapsed, auto-hide is disabled until they close it (tab or drag),
- * except right after the bonus spin resolves (`lastSpinBonus` appears — tab pops briefly).
+ * except right after the bonus spin resolves (`lastSpinBonus` appears: tab pops briefly).
  * Reinforce: auto-tab only for your **full initial grant** (before any placement). Setup: auto-tab **once** for the whole setup phase (first opportunity), not every setup turn.
- * While troop commitment (pending capture) is active on your turn, stays expanded until you confirm — no auto-hide or manual minimize.
+ * While troop commitment (pending capture) is active on your turn, stays expanded until you confirm: no auto-hide or manual minimize.
  */
 export function MobileBattleDock({
   snapshot,
@@ -90,14 +90,14 @@ export function MobileBattleDock({
     !!snapshot.playing?.pendingCapture && isActivePlayerMyTurn(snapshot, myPlayerIndex);
 
   const autoHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  /** Remaining count when reinforce subPhase began — auto-tab only while still equal (full initial grant). */
+  /** Remaining count when reinforce subPhase began: auto-tab only while still equal (full initial grant). */
   const reinforceInitialRemRef = useRef<number | null>(null);
   /** After the first auto-tab during setup (claim/deploy), do not pop again until setup ends. */
   const setupIntroShownRef = useRef(false);
-  /** User tapped the tab to expand from collapsed — no auto-hide until they close it. */
+  /** User tapped the tab to expand from collapsed: no auto-hide until they close it. */
   const manuallyExpandedRef = useRef(false);
   /**
-   * Last `playing.lastSpinBonus` from the previous effect cleanup — when it was undefined and
+   * Last `playing.lastSpinBonus` from the previous effect cleanup: when it was undefined and
    * the snapshot now has a bonus, the wheel just resolved → force auto tab (cleanup order alone
    * for subPhase spin→reinforce was unreliable).
    */
@@ -138,7 +138,7 @@ export function MobileBattleDock({
     const bonusNow = pl?.lastSpinBonus;
     const prevBonus = lastSpinBonusSeenRef.current;
 
-    /** Wheel just resolved: bonus appears on first reinforce snapshot — allow auto tab even if manual mode during spin. */
+    /** Wheel just resolved: bonus appears on first reinforce snapshot: allow auto tab even if manual mode during spin. */
     if (
       phase === "playing" &&
       sub === "reinforce" &&
@@ -298,7 +298,7 @@ export function MobileBattleDock({
           aria-expanded={expanded}
           aria-label={
             activeTroopCommitment
-              ? "Troop commitment — confirm how many armies to move"
+              ? "Troop commitment: confirm how many armies to move"
               : expanded
                 ? "Minimize battle controls"
                 : "Show battle controls"

@@ -25,11 +25,11 @@ export default function Home() {
         className={`relative flex w-full flex-1 flex-col items-center justify-center overflow-y-auto px-4 py-3 ${VIEWPORT_MAIN} md:py-4 max-md:[@media(max-height:35rem)]:max-h-none max-md:[@media(max-height:35rem)]:min-h-0`}
       >
         <div className="grid w-full max-w-4xl grid-cols-1 items-center gap-3 sm:gap-4 md:grid-cols-2 md:gap-8 md:py-1 lg:max-w-5xl">
-          <div className="flex shrink-0 justify-center md:justify-end md:pr-2">
+          <div className="flex w-full min-w-0 shrink-0 justify-center md:justify-end md:pr-2">
             <HomeBoardMapLogo compact />
           </div>
 
-          <div className="flex min-h-0 min-w-0 flex-col items-center gap-3 text-center md:items-start md:gap-3.5 md:text-left">
+          <div className="flex min-h-0 w-full min-w-0 flex-col items-center gap-3 text-center md:items-start md:gap-3.5 md:text-left">
             <div className="min-w-0">
               <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.35em] text-amber-400/95 md:text-[11px] md:tracking-[0.4em]">
                 Global domination
@@ -41,15 +41,6 @@ export default function Home() {
               <p className="mt-1.5 text-pretty text-base font-semibold leading-snug text-slate-200 md:mt-2 md:text-lg lg:text-xl">
                 Fortify borders. Roll the dice. Paint the map.
               </p>
-              <details className="mt-2 max-w-md md:max-w-lg [&_summary::-webkit-details-marker]:hidden">
-                <summary className="cursor-pointer list-none font-mono text-[10px] font-medium uppercase tracking-wider text-cyan-400/85 outline-none transition hover:text-cyan-300 focus-visible:rounded focus-visible:ring-2 focus-visible:ring-cyan-400/45 md:text-[11px]">
-                  <span className="underline decoration-cyan-400/35 decoration-1 underline-offset-2">How it works</span>
-                </summary>
-                <p className="mt-2 text-pretty text-left text-sm leading-relaxed text-slate-400 md:text-sm">
-                  The same 42-territory world board you fight over in-game — now as your briefing screen. Create a room,
-                  share the link, and march in real time over PartyKit.
-                </p>
-              </details>
             </div>
 
             <ul
@@ -58,43 +49,43 @@ export default function Home() {
             >
               <li
                 className="inline-flex items-center gap-2 rounded-lg border border-white/5 bg-slate-900/40 px-2.5 py-1.5 backdrop-blur-sm"
-                aria-label="Server dice: no client-side rerolls"
+                aria-label="Fair rolls: the game picks every dice result so no one can cheat"
               >
                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-amber-500/20 bg-amber-500/10 text-amber-400">
                   <Dices className="h-4 w-4" aria-hidden />
                 </span>
                 <span className="text-left text-[11px] font-medium leading-tight text-slate-100 sm:text-xs">
-                  Server dice
+                  Fair rolls
                 </span>
               </li>
               <li
                 className="inline-flex items-center gap-2 rounded-lg border border-white/5 bg-slate-900/40 px-2.5 py-1.5 backdrop-blur-sm"
-                aria-label="Six continents: classic Risk-style bonuses"
+                aria-label="Hold whole continents for bonus armies each turn"
               >
                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-emerald-500/20 bg-emerald-500/10 text-emerald-400">
                   <Globe2 className="h-4 w-4" aria-hidden />
                 </span>
                 <span className="text-left text-[11px] font-medium leading-tight text-slate-100 sm:text-xs">
-                  Six continents
+                  Continent bonuses
                 </span>
               </li>
               <li
                 className="inline-flex items-center gap-2 rounded-lg border border-white/5 bg-slate-900/40 px-2.5 py-1.5 backdrop-blur-sm"
-                aria-label="Drop-in lobby: one URL, full sync"
+                aria-label="Friends open your invite link and land in your game with you"
               >
                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-cyan-500/20 bg-cyan-500/10 text-cyan-400">
                   <Users className="h-4 w-4" aria-hidden />
                 </span>
                 <span className="text-left text-[11px] font-medium leading-tight text-slate-100 sm:text-xs">
-                  Drop-in lobby
+                  Invite link
                 </span>
               </li>
             </ul>
 
-            <div className="flex w-full max-w-sm flex-col items-stretch gap-1.5 md:max-w-md md:items-start">
+            <div className="mx-auto flex w-full max-w-sm flex-col items-stretch gap-1.5 md:mx-0 md:max-w-md">
               <CreateRoomButton />
-              <p className="hidden text-center text-xs leading-relaxed text-slate-500 sm:block md:text-left">
-                Share the room link — allies and rivals join the same table instantly.
+              <p className="hidden w-full text-pretty text-center text-xs leading-relaxed text-slate-500 sm:block">
+                Send your friends the link and everyone lands at the same table.
               </p>
             </div>
           </div>

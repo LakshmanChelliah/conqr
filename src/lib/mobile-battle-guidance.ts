@@ -40,11 +40,11 @@ export function getMobileBattleGuidance(input: MobileBattleGuidanceInput): { tit
     if (isMyTurn) {
       return {
         title: "Claim territory",
-        subtitle: `You have ${left} placement${left === 1 ? "" : "s"} left — tap unclaimed land or your own regions to stack.`,
+        subtitle: `You have ${left} placement${left === 1 ? "" : "s"} left. Tap unclaimed land or your own regions to stack.`,
       };
     }
     return {
-      title: "Setup — claiming",
+      title: "Setup: claiming",
       subtitle: `${label} is placing (${left} left for this seat).`,
     };
   }
@@ -58,7 +58,7 @@ export function getMobileBattleGuidance(input: MobileBattleGuidanceInput): { tit
       };
     }
     return {
-      title: "Setup — reserves",
+      title: "Setup: reserves",
       subtitle: `${label} is deploying reserves (${left} left).`,
     };
   }
@@ -110,8 +110,8 @@ export function getMobileBattleGuidance(input: MobileBattleGuidanceInput): { tit
         title: n > 0 ? `Deploy reinforcements (${n})` : "Deploy reinforcements",
         subtitle:
           n > 0
-            ? `${n} troop${n === 1 ? "" : "s"} to place — tap your own regions once per army.`
-            : "No troops left to deploy — press End attacks when ready, or continue your turn.",
+            ? `${n} troop${n === 1 ? "" : "s"} to place. Tap your own regions once per army.`
+            : "No troops left to deploy. Press End attacks when ready, or continue your turn.",
       };
     }
     case "attack":
@@ -119,7 +119,7 @@ export function getMobileBattleGuidance(input: MobileBattleGuidanceInput): { tit
         return {
           title: "Attack phase",
           subtitle:
-            "Choose where to attack from — tap your region with 2+ armies that borders an enemy or unclaimed land.",
+            "Choose where to attack from. Tap your region with 2+ armies that borders an enemy or unclaimed land.",
         };
       }
       return {
@@ -142,7 +142,7 @@ export function getMobileBattleGuidance(input: MobileBattleGuidanceInput): { tit
       if (fortifyFromId && fortifyMax === 0) {
         return {
           title: "Pick another source",
-          subtitle: "That region only has one army — choose a source with 2+ armies or end your turn.",
+          subtitle: "That region only has one army. Choose a source with 2+ armies or end your turn.",
         };
       }
       return {

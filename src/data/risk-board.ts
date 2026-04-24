@@ -25,7 +25,7 @@ export const CONTINENT_BONUS: Record<ContinentId, number> = {
   australia: 2,
 };
 
-/** Stable order for UI (e.g. map legend) — matches common geographic reading. */
+/** Stable order for UI (e.g. map legend): matches common geographic reading. */
 export const CONTINENT_ID_ORDER: ContinentId[] = [
   "north_america",
   "south_america",

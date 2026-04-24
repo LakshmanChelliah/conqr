@@ -4,7 +4,7 @@ import { animate, motion, useMotionValue } from "framer-motion";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-/** Degrees per wedge — matches server odds: 75%, 15%, 7%, 2%, 1%. */
+/** Degrees per wedge; matches server odds (75%, 15%, 7%, 2%, 1%). */
 const SWEEP_DEG = [270, 54, 25.2, 7.2, 3.6] as const;
 const TROOP_LABELS = [1, 2, 3, 4, 5] as const;
 
@@ -154,7 +154,7 @@ export function ReinforcementSpinWheel({
   if (subPhase === "spin" && !isMyTurn) {
     return (
       <div className="rounded-xl border border-fuchsia-500/30 bg-fuchsia-950/30 px-3 py-3 text-base text-fuchsia-100/90 md:text-sm">
-        Bonus reinforcement wheel — active player is spinning.
+        Bonus reinforcement wheel: active player is spinning.
       </div>
     );
   }

@@ -1,5 +1,5 @@
 /**
- * Reinforcement math shared with `party/risk-engine.ts` — keep in sync.
+ * Reinforcement math shared with `party/risk-engine.ts`; keep in sync.
  */
 import {
   CONTINENT_TERRITORY_IDS,

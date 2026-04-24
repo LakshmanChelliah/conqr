@@ -20,13 +20,13 @@ type Props = {
   /** Lifted from parent so HUD can mount in mobile dock without losing state. */
   captureArmies: number;
   onCaptureArmiesChange: (n: number) => void;
-  /** When true, omit chrome/header — used inside `MobileBattleDock`. */
+  /** When true, omit chrome/header: used inside `MobileBattleDock`. */
   embedded?: boolean;
 };
 
 const phaseLabel: Record<string, string> = {
   lobby: "Lobby",
-  setupClaim: "Setup — place armies",
+  setupClaim: "Setup: place armies",
   setupDeploy: "Placing Troops",
   playing: "Operations",
   ended: "Mission complete",
@@ -214,11 +214,12 @@ export function GameHUD({
             {playing.subPhase === "reinforce" &&
               (embedded ? (
                 <p className="text-sm text-slate-400">
-                  Tap your regions — <span className="font-mono font-semibold text-emerald-400">1</span> army per tap.
+                  Tap your regions:{" "}
+                  <span className="font-mono font-semibold text-emerald-400">1</span> army per tap.
                 </p>
               ) : (
                 <p className="text-base text-slate-400 md:text-sm">
-                  Tap one of your regions — each tap places <span className="font-mono font-semibold text-emerald-400">1</span>{" "}
+                  Tap one of your regions. Each tap places <span className="font-mono font-semibold text-emerald-400">1</span>{" "}
                   army there until your grant is spent.
                 </p>
               ))}
@@ -293,7 +294,7 @@ export function GameHUD({
       {phase === "playing" && playing?.subPhase === "fortify" && isMyTurn && fortifyMax === 0 && (
         <p className="text-base text-slate-500 md:text-sm">
           {fortifyFromId
-            ? "That territory only has 1 army — choose another source or end turn."
+            ? "That territory only has 1 army. Choose another source or end turn."
             : "Tap a source with 2+ armies, then a connected friendly territory."}
         </p>
       )}
@@ -345,7 +346,7 @@ export function GameHUD({
           <div className="flex items-start gap-2 text-sm text-slate-500 md:text-xs">
             <SkipForward className="mt-0.5 h-5 w-5 shrink-0 md:h-4 md:w-4" aria-hidden />
             <span>
-              Tap source, then friendly destination — then confirm in map (coming) or use End turn to skip
+              Tap source, then friendly destination, then confirm in map (coming) or use End turn to skip
             </span>
           </div>
         )}
