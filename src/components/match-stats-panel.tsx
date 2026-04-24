@@ -10,12 +10,12 @@ import {
 import type { RoomSnapshot } from "@/types/game-room";
 
 const ACCENT = [
-  "border-cyan-500/30 bg-cyan-500/5",
-  "border-violet-500/30 bg-violet-500/5",
-  "border-emerald-500/30 bg-emerald-500/5",
-  "border-rose-500/30 bg-rose-500/5",
+  "border-red-500/30 bg-red-500/5",
   "border-amber-500/30 bg-amber-500/5",
-  "border-sky-500/30 bg-sky-500/5",
+  "border-emerald-500/30 bg-emerald-500/5",
+  "border-violet-500/30 bg-violet-500/5",
+  "border-blue-500/30 bg-blue-500/5",
+  "border-fuchsia-500/30 bg-fuchsia-500/5",
 ];
 
 type Props = { snapshot: RoomSnapshot };
@@ -85,7 +85,7 @@ export function MatchStatsPanel({ snapshot }: Props) {
         </div>
       </div>
 
-      {/* Portrait / narrow: stacked cards — no horizontal scroll */}
+      {/* Portrait / narrow: stacked cards, no horizontal scroll */}
       <ul className="mt-4 flex flex-col gap-2.5 md:hidden" aria-label="Force by player">
         {rows.map((row) => (
           <li
@@ -114,19 +114,19 @@ export function MatchStatsPanel({ snapshot }: Props) {
               <div className="rounded-lg bg-black/20 px-2 py-2 text-center ring-1 ring-white/[0.04]">
                 <dt className="text-[10px] font-medium uppercase tracking-wide text-slate-500">Troops</dt>
                 <dd className="mt-0.5 font-mono text-base font-semibold tabular-nums leading-none text-slate-100">
-                  {row.showDash ? "—" : row.troops}
+                  {row.showDash ? "-" : row.troops}
                 </dd>
               </div>
               <div className="rounded-lg bg-black/20 px-2 py-2 text-center ring-1 ring-white/[0.04]">
                 <dt className="text-[10px] font-medium uppercase tracking-wide text-slate-500">Regions</dt>
                 <dd className="mt-0.5 font-mono text-base font-semibold tabular-nums leading-none text-slate-100">
-                  {row.showDash ? "—" : row.terr}
+                  {row.showDash ? "-" : row.terr}
                 </dd>
               </div>
               <div className="rounded-lg bg-black/20 px-2 py-2 text-center ring-1 ring-white/[0.04]">
                 <dt className="text-[10px] font-medium uppercase tracking-wide text-slate-500">Bonus</dt>
                 <dd className="mt-0.5 font-mono text-base font-semibold tabular-nums leading-none text-cyan-200/95">
-                  {row.showDash ? "—" : row.bonus}
+                  {row.showDash ? "-" : row.bonus}
                 </dd>
               </div>
             </dl>
@@ -166,13 +166,13 @@ export function MatchStatsPanel({ snapshot }: Props) {
                   )}
                 </td>
                 <td className="px-3 py-2.5 text-right font-mono tabular-nums text-slate-200">
-                  {row.showDash ? "—" : row.troops}
+                  {row.showDash ? "-" : row.troops}
                 </td>
                 <td className="px-3 py-2.5 text-right font-mono tabular-nums text-slate-200">
-                  {row.showDash ? "—" : row.terr}
+                  {row.showDash ? "-" : row.terr}
                 </td>
                 <td className="px-3 py-2.5 text-right font-mono tabular-nums text-cyan-200/90">
-                  {row.showDash ? "—" : row.bonus}
+                  {row.showDash ? "-" : row.bonus}
                 </td>
               </tr>
             ))}

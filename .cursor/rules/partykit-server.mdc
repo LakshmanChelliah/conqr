@@ -1,0 +1,14 @@
+---
+description: PartyKit server — authoritative state and message handling
+globs: party/**/*.ts
+alwaysApply: false
+---
+
+# PartyKit server (`party/`)
+
+- This code is the **source of truth** for room state: territories, troops, turn order, combat resolution, and any randomness.
+- **Validate** every action: current player, valid transitions, and sensible bounds (no negative troops, no attacking out of turn).
+- After mutating state, **broadcast** so all clients stay in sync; avoid logic that only updates one connection unless intentional.
+- Keep message types and payload shapes **stable** or version them so old clients do not desync badly.
+
+When changing `onMessage` or state shape, grep the client for the same message types and update both sides in one change.

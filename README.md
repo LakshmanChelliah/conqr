@@ -1,38 +1,49 @@
-**Conqr** ([conqr.net](https://conqr.net)) — tactical multiplayer strategy (Next.js + PartyKit).
+# Conqr
 
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+Tactical multiplayer strategy built with [Next.js](https://nextjs.org) and [PartyKit](https://www.partykit.io/). Play at [conqr.net](https://conqr.net).
 
-## Getting Started
+## Requirements
 
-First, run the development server:
+* Node.js 20 or newer
+* npm (or another compatible package manager)
+
+## Setup
+
+Install dependencies:
+
+```bash
+npm install
+```
+
+## Development
+
+Run the Next.js app and PartyKit dev server together:
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Then open [http://localhost:3000](http://localhost:3000) in your browser.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Useful scripts:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+* `npm run dev` runs Next.js and PartyKit via [concurrently](https://www.npmjs.com/package/concurrently)
+* `npm run dev:next` runs only Next.js
+* `npm run dev:party` runs only PartyKit
 
-## Learn More
+## Production build
 
-To learn more about Next.js, take a look at the following resources:
+```bash
+npm run build
+npm start
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Learn more
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+* [Next.js documentation](https://nextjs.org/docs)
+* [Next.js learn course](https://nextjs.org/learn)
+* [Next.js on GitHub](https://github.com/vercel/next.js)
 
-## Deploy on Vercel
+## Deploy
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Deploying on [Vercel](https://vercel.com) works well for the Next.js frontend. See the [Next.js deployment guide](https://nextjs.org/docs/app/building-your-application/deploying) for details. Configure PartyKit hosting separately for realtime features.

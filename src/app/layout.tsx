@@ -15,13 +15,13 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://conqr.net"),
-  title: "Conqr — Tactical command center",
+  title: "Conqr: Play the world map with friends",
   description:
-    "Multiplayer Risk-style strategy at conqr.net — PartyKit realtime rooms, shareable links, neon command UI.",
+    "Classic world-conquest game in your browser: invite friends, roll the dice, and fight for every territory in real time.",
   openGraph: {
-    title: "Conqr — Tactical command center",
+    title: "Conqr: Play the world map with friends",
     description:
-      "Multiplayer Risk-style strategy — create a room, share the URL, play in real time.",
+      "Invite your group, share one link, and play together on the same live map.",
     url: "https://conqr.net",
     siteName: "Conqr",
   },

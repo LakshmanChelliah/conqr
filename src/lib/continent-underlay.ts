@@ -102,7 +102,7 @@ function hullForTerritories(territories: Territory[]): string {
   return pointsToSvgPath(padded);
 }
 
-/** Map underlay tints — same hues as in the legend. */
+/** Map underlay tints: same hues as in the legend. */
 export const CONTINENT_FILL: Record<ContinentId, string> = {
   north_america: "rgba(59, 130, 246, 0.14)",
   south_america: "rgba(34, 197, 94, 0.12)",

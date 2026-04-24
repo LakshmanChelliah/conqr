@@ -169,7 +169,7 @@ type Props = {
   /** Valid click targets for the active local player; attack destinations stay red only. */
   acceptableTerritoryIds: ReadonlySet<string>;
   onTerritoryClick: (territoryId: string) => void;
-  /** When true, map scrolls horizontally (narrow viewports); when false, fixed scale — no pan/zoom. */
+  /** When true, map scrolls horizontally (narrow viewports); when false, fixed scale: no pan/zoom. */
   mobileHorizontalScroll: boolean;
   /** Mobile: map fills vertical space in fullscreen mode (parent must supply height). */
   mobileFullscreen?: boolean;
@@ -292,7 +292,7 @@ export function RiskBoardMap({
     return new Set(meta.adjacency.filter((id) => id !== attackFromId));
   }, [attackFromId, myPlayerIndex, snapshot.phase, snapshot.playing, yourTurn]);
 
-  /** During attack, red ring only valid targets — not your own regions (adjacent friendly tiles). */
+  /** During attack, red ring only valid targets: not your own regions (adjacent friendly tiles). */
   const attackOpponentAdjacentIds = useMemo(() => {
     if (attackAdjacentIds.size === 0 || myPlayerIndex === null) return EMPTY_ADJ_IDS;
     const ts = snapshot.territoryState;
@@ -522,11 +522,11 @@ export function RiskBoardMap({
       )}
       <p className="pointer-events-none absolute bottom-2 right-2 max-w-[14rem] text-right font-mono text-xs text-slate-500 md:max-w-[12rem] md:text-[10px]">
         {yourTurn ? (
-          <span className="text-emerald-300/95">Your turn — tap the map</span>
+          <span className="text-emerald-300/95">Your turn: tap the map</span>
         ) : mobileHorizontalScroll ? (
           <span>Swipe sideways for the full board</span>
         ) : (
-          <span>Fixed map — use controls below</span>
+          <span>Fixed map: use controls below</span>
         )}
       </p>
     </div>

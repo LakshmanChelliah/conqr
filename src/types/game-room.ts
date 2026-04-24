@@ -2,7 +2,7 @@ export type GamePhase = "lobby" | "setupClaim" | "setupDeploy" | "playing" | "en
 
 export type PlayerStatus = "active" | "disconnected" | "forfeited" | "eliminated";
 
-/** Authoritative player row — order in array is join order; playerIndex is stable seat. */
+/** Authoritative player row: order in array is join order; playerIndex is stable seat. */
 export type PlayerPublic = {
   connectionId: string;
   playerIndex: number;
@@ -167,7 +167,7 @@ export type ClientToServerMessage =
   | { type: "setName"; name: string }
   /** Lobby: set callsign and color (colorIndex 0–5; omit for default by join order). */
   | { type: "setLobbyProfile"; name: string; colorIndex?: number }
-  /** Lobby: host only — merge partial match settings. */
+  /** Lobby (host only): merge partial match settings. */
   | { type: "setLobbyGameSettings"; settings: Partial<GameLobbySettings> }
   | { type: "startGame" }
   /** `count` applies only when claiming an unclaimed region during setupClaim (default 1). */
@@ -185,7 +185,7 @@ export type ClientToServerMessage =
   | { type: "endAttacks" }
   | { type: "fortify"; fromTerritoryId: string; toTerritoryId: string; count: number }
   | { type: "endFortify" }
-  /** Playing: active player only — roll bonus troops after spin phase. */
+  /** Playing (active player only): roll bonus troops after spin phase. */
   | { type: "resolveBonusSpin" }
   /** Host only: clear match and return everyone to lobby. */
   | { type: "returnToLobby" }
@@ -198,8 +198,8 @@ export type ServerToClientMessage =
   | { type: "snapshot"; snapshot: RoomSnapshot }
   | { type: "assignedId"; connectionId: string }
   | { type: "actionRejected"; reason: string }
-  /** Unicast only — never broadcast; used to persist reconnect token client-side. */
+  /** Unicast only: never broadcast; used to persist reconnect token client-side. */
   | { type: "seatSecret"; resumeToken: string; playerIndex: number };
 
-/** @deprecated Use PlayerPublic — kept for gradual migration */
+/** @deprecated Use PlayerPublic: kept for gradual migration */
 export type RoomPlayerStub = Pick<PlayerPublic, "connectionId" | "connectedAt" | "displayName">;
