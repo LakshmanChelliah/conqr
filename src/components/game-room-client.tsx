@@ -577,6 +577,10 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
     typeof snapshot.winnerIndex === "number" &&
     mySeat !== undefined &&
     mySeat.playerIndex === snapshot.winnerIndex;
+  const winnerDisplayName =
+    snapshot?.phase === "ended" && typeof snapshot.winnerIndex === "number"
+      ? snapshot.players[snapshot.winnerIndex]?.displayName?.trim() || `Player ${snapshot.winnerIndex + 1}`
+      : null;
 
   const displayLobbySettings: GameLobbySettings = isHost
     ? lobbySettingsDraft
@@ -673,7 +677,8 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
                   Territory lost. You are eliminated
                 </p>
                 <p className="mt-3 text-base leading-relaxed text-slate-400 md:text-sm">
-                  You no longer control any regions. You can still watch the operation until it concludes.
+                  You no longer control any regions. Your map actions are locked, but you can keep watching the
+                  remaining commanders until the match concludes.
                 </p>
                 <button
                   type="button"
@@ -724,7 +729,11 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
                       <p id="gameover-title" className="text-xl font-semibold text-slate-100 md:text-lg">
                         {viewerWonTheMatch ? "Mission complete" : "Game over"}
                       </p>
-                      <p className="mt-1 text-base text-slate-500 md:text-sm">Final standings for this room.</p>
+                      <p className="mt-1 text-base text-slate-400 md:text-sm">
+                        {winnerDisplayName
+                          ? `${winnerDisplayName} wins. Final standings for this room are below.`
+                          : "The match ended with no winner. Final standings for this room are below."}
+                      </p>
                     </div>
                   </div>
                   <ol className="mt-5 flex flex-col gap-2">

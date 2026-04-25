@@ -46,10 +46,6 @@ export function computeAcceptableTerritoryIds(args: {
   }
 
   if (playing.subPhase === "attack") {
-    if (attackFromId) {
-      out.add(attackFromId);
-      return out;
-    }
     for (const t of TERRITORIES) {
       const owner = ts[t.id]?.ownerIndex;
       const armies = ts[t.id]?.armies ?? 0;
@@ -61,13 +57,15 @@ export function computeAcceptableTerritoryIds(args: {
       });
       if (canTarget) out.add(t.id);
     }
+    if (attackFromId) out.add(attackFromId);
     return out;
   }
 
   if (playing.subPhase === "fortify") {
     if (!fortifyFrom) {
       for (const t of TERRITORIES) {
-        if (ts[t.id]?.ownerIndex === myPlayerIndex) out.add(t.id);
+        const cell = ts[t.id];
+        if (cell?.ownerIndex === myPlayerIndex && cell.armies >= 2) out.add(t.id);
       }
       return out;
     }

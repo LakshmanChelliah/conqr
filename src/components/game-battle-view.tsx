@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import type PartySocket from "partysocket";
 import { Maximize2, Minimize2 } from "lucide-react";
@@ -9,12 +9,14 @@ import { CombatDiceOverlay } from "@/components/CombatDiceOverlay";
 import { GameTurnBanner } from "@/components/game-turn-banner";
 import { GameHUD } from "@/components/GameHUD";
 import { MobileBattleDock } from "@/components/mobile-battle-dock";
+import { MobileTroopSelectionDialog } from "@/components/mobile-troop-selection-dialog";
+import { MobileTurnAckDialog } from "@/components/mobile-turn-ack-dialog";
 import { InGameSquadRoster } from "@/components/in-game-squad-roster";
 import { MatchStatsPanel } from "@/components/match-stats-panel";
 import { RiskBoardMap } from "@/components/RiskBoardMap";
 import { TERRITORY_BY_ID } from "@/data/risk-board";
 import { useMobileMapLayout } from "@/hooks/use-mobile-map";
-import { combatDiceFeedbackDelayMs } from "@/lib/combat-dice-timing";
+import { COMBAT_DICE_ROLL_MS, COMBAT_DICE_SPRING_SETTLE_MS, combatDiceFeedbackDelayMs } from "@/lib/combat-dice-timing";
 import { localBattleOutcome } from "@/lib/combat-outcome";
 import { computeAcceptableTerritoryIds } from "@/lib/map-acceptable-inputs";
 import { getMobileBattleGuidance } from "@/lib/mobile-battle-guidance";
@@ -30,10 +32,20 @@ type Props = {
   suppressDiceOverlay?: boolean;
 };
 
+const MOBILE_CAPTURE_PROMPT_BUFFER_MS = 1250;
+const MOBILE_CAPTURE_DEFAULT_DICE_WAIT_MS =
+  COMBAT_DICE_ROLL_MS.normal + COMBAT_DICE_SPRING_SETTLE_MS + MOBILE_CAPTURE_PROMPT_BUFFER_MS;
+
 function send(socketRef: React.RefObject<PartySocket | null>, msg: ClientToServerMessage) {
   const s = socketRef.current;
   if (!s || s.readyState !== WebSocket.OPEN) return;
   s.send(JSON.stringify(msg));
+}
+
+const subscribeToClientReady = () => () => {};
+
+function useClientReady() {
+  return useSyncExternalStore(subscribeToClientReady, () => true, () => false);
 }
 
 export function GameBattleView({
@@ -45,10 +57,8 @@ export function GameBattleView({
 }: Props) {
   const mobileMap = useMobileMapLayout();
   const [mobileMapFullscreen, setMobileMapFullscreen] = useState(false);
-  const [portalReady, setPortalReady] = useState(false);
-  useLayoutEffect(() => {
-    setPortalReady(true);
-  }, []);
+  const isMobileMapFullscreen = mobileMap && mobileMapFullscreen;
+  const portalReady = useClientReady();
   const battleShakeControls = useAnimationControls();
   const prefersReducedMotion = useReducedMotion();
 
@@ -61,7 +71,7 @@ export function GameBattleView({
       return snapshot.players.find((p) => p.playerIndex === pendingResumePlayerIndex);
     }
     return undefined;
-  }, [snapshot.players, myConnectionId, pendingResumePlayerIndex, snapshot.revision]);
+  }, [snapshot.players, myConnectionId, pendingResumePlayerIndex]);
   const myPlayerIndex = mySeat?.playerIndex ?? null;
   const canControl = mySeat?.status === "active";
 
@@ -73,7 +83,13 @@ export function GameBattleView({
   const [attackUseTurbo, setAttackUseTurbo] = useState(
     () => snapshot.gameRules?.turboAttackByDefault ?? true
   );
-  const [captureArmies, setCaptureArmies] = useState(1);
+  const [captureMove, setCaptureMove] = useState({ key: "none", value: 1 });
+  const [mobileReinforceTargetId, setMobileReinforceTargetId] = useState<string | null>(null);
+  const [mobileReinforceAmount, setMobileReinforceAmount] = useState(1);
+  const [dismissedMobileCaptureKey, setDismissedMobileCaptureKey] = useState<string | null>(null);
+  const [mobileCapturePromptReadyKey, setMobileCapturePromptReadyKey] = useState<string | null>(null);
+  const [activeMobileAckKey, setActiveMobileAckKey] = useState<string | null>(null);
+  const lastMobilePhaseAckKeyRef = useRef<string | null>(null);
 
   const playing = snapshot.playing;
   /** Must not depend on `playing`: it is undefined during setup. */
@@ -88,7 +104,7 @@ export function GameBattleView({
     if (playing?.subPhase !== "fortify" || !fortifyFrom) return 0;
     const n = snapshot.territoryState[fortifyFrom]?.armies ?? 0;
     return Math.max(0, n - 1);
-  }, [playing?.subPhase, fortifyFrom, snapshot.territoryState, snapshot.revision]);
+  }, [playing?.subPhase, fortifyFrom, snapshot.territoryState]);
 
   useEffect(() => {
     if (playing?.subPhase !== "fortify" || fortifyMax <= 0) return;
@@ -98,35 +114,37 @@ export function GameBattleView({
   }, [fortifyMax, playing?.subPhase, fortifyFrom, snapshot.revision]);
 
   const pendingCapture = snapshot.playing?.pendingCapture;
-  useEffect(() => {
-    if (!pendingCapture) {
-      setCaptureArmies(1);
-      return;
-    }
-    setCaptureArmies(pendingCapture.minMove);
-  }, [pendingCapture?.fromTerritoryId, pendingCapture?.toTerritoryId]);
+  const pendingCaptureKey = pendingCapture
+    ? `${pendingCapture.fromTerritoryId}:${pendingCapture.toTerritoryId}:${pendingCapture.minMove}:${pendingCapture.maxMove}`
+    : "none";
+  const pendingCapturePromptKey =
+    pendingCapture && pendingCaptureKey !== "none" ? `${snapshot.revision}:${pendingCaptureKey}` : "none";
+  const captureArmies =
+    captureMove.key === pendingCaptureKey ? captureMove.value : pendingCapture?.minMove ?? 1;
+  const handleCaptureArmiesChange = useCallback(
+    (value: number) => {
+      setCaptureMove({ key: pendingCaptureKey, value });
+    },
+    [pendingCaptureKey]
+  );
 
   useEffect(() => {
-    if (!mobileMap || !mobileMapFullscreen) return;
+    if (!isMobileMapFullscreen) return;
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
       document.body.style.overflow = prev;
     };
-  }, [mobileMap, mobileMapFullscreen]);
+  }, [isMobileMapFullscreen]);
 
   useEffect(() => {
-    if (!mobileMap) setMobileMapFullscreen(false);
-  }, [mobileMap]);
-
-  useEffect(() => {
-    if (!mobileMap || !mobileMapFullscreen) return;
+    if (!isMobileMapFullscreen) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") setMobileMapFullscreen(false);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [mobileMap, mobileMapFullscreen]);
+  }, [isMobileMapFullscreen]);
 
   const mobileGuidance = useMemo(
     () =>
@@ -149,6 +167,22 @@ export function GameBattleView({
       fortifyMax,
     ]
   );
+
+  const mobileAckStateKey = useMemo(() => {
+    if (!mobileMap || !isMyTurn || !mobileGuidance.ack) return null;
+    const pending = snapshot.playing?.pendingCapture;
+    if (pending) return null;
+    const subPhase = snapshot.playing?.subPhase ?? "none";
+    return `phase:${snapshot.phase}:${activeTurnIndex ?? "none"}:${subPhase}`;
+  }, [activeTurnIndex, isMyTurn, mobileGuidance.ack, mobileMap, snapshot.phase, snapshot.playing]);
+
+  useEffect(() => {
+    if (!mobileAckStateKey) return;
+    if (lastMobilePhaseAckKeyRef.current === mobileAckStateKey) return;
+    lastMobilePhaseAckKeyRef.current = mobileAckStateKey;
+    /* eslint-disable-next-line react-hooks/set-state-in-effect -- open the acknowledgement once when the authoritative turn state changes */
+    setActiveMobileAckKey(mobileAckStateKey);
+  }, [mobileAckStateKey]);
 
   const acceptableTerritoryIds = useMemo(() => {
     if (myPlayerIndex === null || !isMyTurn) return new Set<string>();
@@ -191,6 +225,12 @@ export function GameBattleView({
       if (playing.subPhase === "reinforce" && playing.reinforcementsRemaining > 0) {
         const owner = territoryState[tid]?.ownerIndex;
         if (owner === myPlayerIndex) {
+          if (mobileMap) {
+            setMobileReinforceTargetId(tid);
+            setMobileReinforceAmount(1);
+            setSelectedId(tid);
+            return;
+          }
           send(socketRef, { type: "deployReinforcement", territoryId: tid, count: 1 });
         }
         return;
@@ -218,6 +258,22 @@ export function GameBattleView({
           setSelectedId(null);
           return;
         }
+        const clickedOwner = territoryState[tid]?.ownerIndex;
+        const clickedArmies = territoryState[tid]?.armies ?? 0;
+        if (clickedOwner === myPlayerIndex) {
+          if (clickedArmies >= 2) {
+            const clickedMeta = TERRITORY_BY_ID[tid];
+            const canTarget = clickedMeta?.adjacency.some((adj) => {
+              const o = territoryState[adj]?.ownerIndex ?? -1;
+              return o === -1 || (o >= 0 && o !== myPlayerIndex);
+            });
+            if (canTarget) {
+              setAttackFromId(tid);
+              setSelectedId(tid);
+            }
+          }
+          return;
+        }
         const fromMeta = TERRITORY_BY_ID[attackFromId];
         if (!fromMeta?.adjacency.includes(tid)) return;
         const toOwner = territoryState[tid]?.ownerIndex ?? -1;
@@ -237,7 +293,8 @@ export function GameBattleView({
       if (playing.subPhase === "fortify") {
         if (!fortifyFrom) {
           const owner = territoryState[tid]?.ownerIndex;
-          if (owner === myPlayerIndex) {
+          const armies = territoryState[tid]?.armies ?? 0;
+          if (owner === myPlayerIndex && armies >= 2) {
             setFortifyFrom(tid);
             setSelectedId(tid);
           }
@@ -258,9 +315,9 @@ export function GameBattleView({
     [
       attackFromId,
       attackUseTurbo,
-      canControl,
       fortifyFrom,
       isMyTurn,
+      mobileMap,
       myPlayerIndex,
       playing,
       snapshot,
@@ -284,6 +341,33 @@ export function GameBattleView({
     if (!lc || lc.attackerRolls.length === 0) return 0;
     return combatDiceFeedbackDelayMs(lc, prefersReducedMotion);
   }, [snapshot.lastCombat, prefersReducedMotion]);
+
+  const mobileCapturePromptDelayMs = useMemo(() => {
+    const lc = snapshot.lastCombat;
+    if (!mobileMap || !pendingCapture) return 0;
+    if (lc?.fromTerritoryId === pendingCapture.fromTerritoryId && lc.toTerritoryId === pendingCapture.toTerritoryId) {
+      if (lc.attackerRolls.length === 0) return 0;
+      return combatDiceFeedbackDelayMs(lc, prefersReducedMotion) + MOBILE_CAPTURE_PROMPT_BUFFER_MS;
+    }
+    return MOBILE_CAPTURE_DEFAULT_DICE_WAIT_MS;
+  }, [mobileMap, pendingCapture, snapshot.lastCombat, prefersReducedMotion]);
+
+  useEffect(() => {
+    if (!mobileMap || !pendingCapture || !isMyTurn) {
+      return;
+    }
+
+    if (mobileCapturePromptDelayMs <= 0) {
+      queueMicrotask(() => setMobileCapturePromptReadyKey(pendingCapturePromptKey));
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      setMobileCapturePromptReadyKey(pendingCapturePromptKey);
+    }, mobileCapturePromptDelayMs);
+
+    return () => window.clearTimeout(timer);
+  }, [isMyTurn, mobileCapturePromptDelayMs, mobileMap, pendingCapture, pendingCapturePromptKey]);
 
   const lastShakeCombatId = useRef<string | null>(null);
 
@@ -337,9 +421,33 @@ export function GameBattleView({
   ]);
 
   const battleOutcome = localBattleOutcome(snapshot.lastCombat, myPlayerIndex);
+  const mobileReinforceMax =
+    mobileMap && playing?.subPhase === "reinforce" && isMyTurn
+      ? Math.max(0, playing.reinforcementsRemaining)
+      : 0;
+  const mobileReinforceTarget =
+    mobileReinforceTargetId && snapshot.territoryState[mobileReinforceTargetId]?.ownerIndex === myPlayerIndex
+      ? TERRITORY_BY_ID[mobileReinforceTargetId]
+      : undefined;
+  const showMobileReinforceDialog = Boolean(mobileReinforceTarget && mobileReinforceMax > 0);
+  const showMobileCaptureDialog = Boolean(
+    mobileMap &&
+      pendingCapture &&
+      isMyTurn &&
+      mobileCapturePromptReadyKey === pendingCapturePromptKey &&
+      dismissedMobileCaptureKey !== pendingCaptureKey
+  );
+  const showMobileFortifyDialog = Boolean(
+    mobileMap &&
+      playing?.subPhase === "fortify" &&
+      isMyTurn &&
+      fortifyFrom &&
+      fortifyTo &&
+      fortifyMax > 0
+  );
 
   const fortifyExecuteButton =
-    playing?.subPhase === "fortify" && isMyTurn && fortifyFrom && fortifyTo && fortifyMax > 0 ? (
+    !mobileMap && playing?.subPhase === "fortify" && isMyTurn && fortifyFrom && fortifyTo && fortifyMax > 0 ? (
       <button
         type="button"
         onClick={() => {
@@ -364,11 +472,13 @@ export function GameBattleView({
     myPlayerIndex,
     selectedTerritoryId: selectedId,
     attackFromId,
+    fortifyFromId: fortifyFrom,
     acceptableTerritoryIds,
+    mapHint: mobileMap ? mobileGuidance.mapHint : undefined,
     onTerritoryClick,
     mobileHorizontalScroll: mobileMap,
-    mobileFullscreen: mobileMap && mobileMapFullscreen,
-    joinBottomWithPanel: Boolean(mobileMap && mobileMapFullscreen),
+    mobileFullscreen: isMobileMapFullscreen,
+    joinBottomWithPanel: Boolean(isMobileMapFullscreen),
   } as const;
 
   const gameHud = (
@@ -383,10 +493,49 @@ export function GameBattleView({
       attackUseTurbo={attackUseTurbo}
       onAttackUseTurboChange={setAttackUseTurbo}
       captureArmies={captureArmies}
-      onCaptureArmiesChange={setCaptureArmies}
+      onCaptureArmiesChange={handleCaptureArmiesChange}
       embedded={mobileMap}
+      suppressCaptureControls={mobileMap}
+      suppressFortifyControls={mobileMap}
+      suppressPhaseAdvanceControls={isMobileMapFullscreen}
     />
   );
+  const mobileFullscreenPhaseAdvanceButton =
+    isMobileMapFullscreen && isMyTurn && playing?.subPhase === "attack" && !playing.pendingCapture ? (
+      <button
+        type="button"
+        onClick={() => {
+          setAttackFromId(null);
+          setSelectedId(null);
+          send(socketRef, { type: "endAttacks" });
+        }}
+        className="inline-flex min-h-10 shrink-0 items-center justify-center rounded-xl border border-amber-400/45 bg-amber-400/20 px-3 text-xs font-black text-amber-50 shadow-lg shadow-amber-950/30 backdrop-blur-md transition hover:bg-amber-400/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"
+      >
+        End attacks
+      </button>
+    ) : isMobileMapFullscreen && isMyTurn && playing?.subPhase === "fortify" ? (
+      <button
+        type="button"
+        onClick={() => {
+          setFortifyFrom(null);
+          setFortifyTo(null);
+          send(socketRef, { type: "endFortify" });
+        }}
+        className="inline-flex min-h-10 shrink-0 items-center justify-center rounded-xl border border-emerald-400/45 bg-emerald-400/20 px-3 text-xs font-black text-emerald-50 shadow-lg shadow-emerald-950/30 backdrop-blur-md transition hover:bg-emerald-400/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-300"
+      >
+        End turn
+      </button>
+    ) : null;
+  const mobileCaptureReopenButton =
+    mobileMap && pendingCapture && isMyTurn && dismissedMobileCaptureKey === pendingCaptureKey ? (
+      <button
+        type="button"
+        onClick={() => setDismissedMobileCaptureKey(null)}
+        className="inline-flex min-h-12 w-full items-center justify-center rounded-xl border border-rose-400/45 bg-rose-500/20 px-5 text-sm font-bold text-rose-50 shadow-md shadow-rose-950/30 transition hover:bg-rose-500/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-400/50"
+      >
+        Open troop commitment
+      </button>
+    ) : null;
 
   return (
     <>
@@ -422,14 +571,14 @@ export function GameBattleView({
         <div className="relative flex flex-col gap-5 md:gap-6">
           {mobileMap ? (
             <>
-              {mobileMapFullscreen ? (
+              {isMobileMapFullscreen ? (
                 <div
                   className="w-full"
                   style={{ minHeight: "min(100dvh, 900px)" }}
                   aria-hidden
                 />
               ) : null}
-              {mobileMapFullscreen && portalReady
+              {isMobileMapFullscreen && portalReady
                 ? createPortal(
                     <div
                       className="fixed inset-0 z-[45] flex min-h-[100dvh] flex-col bg-slate-950 pt-[env(safe-area-inset-top)]"
@@ -455,8 +604,11 @@ export function GameBattleView({
                           myPlayerIndex={myPlayerIndex}
                           guidance={mobileGuidance}
                           overlayMap={false}
+                          tabAction={mobileFullscreenPhaseAdvanceButton}
+                          manualExpandOnly
                         >
                           {gameHud}
+                          {mobileCaptureReopenButton}
                           {fortifyExecuteButton}
                         </MobileBattleDock>
                       </div>
@@ -464,7 +616,7 @@ export function GameBattleView({
                     document.body
                   )
                 : null}
-              {!mobileMapFullscreen ? (
+              {!isMobileMapFullscreen ? (
                 <div className="relative w-full">
                   <div className="relative w-full">
                     <button
@@ -485,6 +637,7 @@ export function GameBattleView({
                     </div>
                     <MobileBattleDock snapshot={snapshot} myPlayerIndex={myPlayerIndex} guidance={mobileGuidance}>
                       {gameHud}
+                      {mobileCaptureReopenButton}
                       {fortifyExecuteButton}
                     </MobileBattleDock>
                   </div>
@@ -513,6 +666,85 @@ export function GameBattleView({
       </motion.div>
 
       <CombatDiceOverlay key={combatOverlayKey} combat={suppressDiceOverlay ? null : snapshot.lastCombat} />
+      {showMobileReinforceDialog && mobileReinforceTarget && (
+        <MobileTroopSelectionDialog
+          title={`Reinforce ${mobileReinforceTarget.name}`}
+          subtitle={`Choose how many troops to place here. You have ${mobileReinforceMax} remaining.`}
+          min={1}
+          max={mobileReinforceMax}
+          value={Math.min(Math.max(1, mobileReinforceAmount), mobileReinforceMax)}
+          confirmLabel="Deploy troops"
+          cancelLabel="Cancel"
+          tone="amber"
+          onValueChange={setMobileReinforceAmount}
+          onCancel={() => {
+            setMobileReinforceTargetId(null);
+            setSelectedId(null);
+          }}
+          onConfirm={() => {
+            send(socketRef, {
+              type: "deployReinforcement",
+              territoryId: mobileReinforceTarget.id,
+              count: Math.min(Math.max(1, mobileReinforceAmount), mobileReinforceMax),
+            });
+            setMobileReinforceTargetId(null);
+            setSelectedId(null);
+          }}
+        />
+      )}
+      {showMobileCaptureDialog && pendingCapture && (
+        <MobileTroopSelectionDialog
+          title="Troop commitment"
+          subtitle={`Move armies onto the captured territory. Allowed range: ${pendingCapture.minMove}-${pendingCapture.maxMove}.`}
+          min={pendingCapture.minMove}
+          max={pendingCapture.maxMove}
+          value={captureArmies}
+          confirmLabel="Confirm move"
+          cancelLabel="Review map"
+          tone="rose"
+          onValueChange={handleCaptureArmiesChange}
+          onCancel={() => setDismissedMobileCaptureKey(pendingCaptureKey)}
+          onConfirm={() => {
+            send(socketRef, {
+              type: "confirmCaptureMove",
+              fromTerritoryId: pendingCapture.fromTerritoryId,
+              toTerritoryId: pendingCapture.toTerritoryId,
+              count: Math.min(Math.max(captureArmies, pendingCapture.minMove), pendingCapture.maxMove),
+            });
+            setDismissedMobileCaptureKey(null);
+          }}
+        />
+      )}
+      {showMobileFortifyDialog && fortifyFrom && fortifyTo && (
+        <MobileTroopSelectionDialog
+          title="Fortify move"
+          subtitle="Choose how many armies to move. All means every movable army, leaving one behind."
+          min={1}
+          max={fortifyMax}
+          value={Math.min(Math.max(1, fortifyAmount), fortifyMax)}
+          confirmLabel="Execute fortify"
+          cancelLabel="Change target"
+          tone="violet"
+          onValueChange={setFortifyAmount}
+          onCancel={() => {
+            setFortifyTo(null);
+            setSelectedId(fortifyFrom);
+          }}
+          onConfirm={() => {
+            send(socketRef, {
+              type: "fortify",
+              fromTerritoryId: fortifyFrom,
+              toTerritoryId: fortifyTo,
+              count: Math.min(Math.max(1, fortifyAmount), fortifyMax),
+            });
+            setFortifyFrom(null);
+            setFortifyTo(null);
+          }}
+        />
+      )}
+      {mobileMap && mobileGuidance.ack && activeMobileAckKey === mobileAckStateKey && (
+        <MobileTurnAckDialog ack={mobileGuidance.ack} onDismiss={() => setActiveMobileAckKey(null)} />
+      )}
     </>
   );
 }

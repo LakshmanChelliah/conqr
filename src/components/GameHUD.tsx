@@ -22,6 +22,12 @@ type Props = {
   onCaptureArmiesChange: (n: number) => void;
   /** When true, omit chrome/header: used inside `MobileBattleDock`. */
   embedded?: boolean;
+  /** Mobile uses a centered troop dialog for capture commitment instead of inline controls. */
+  suppressCaptureControls?: boolean;
+  /** Mobile uses a centered troop dialog for fortify amount instead of inline controls. */
+  suppressFortifyControls?: boolean;
+  /** Fullscreen mobile shows phase advance outside the collapsible dock. */
+  suppressPhaseAdvanceControls?: boolean;
 };
 
 const phaseLabel: Record<string, string> = {
@@ -45,6 +51,9 @@ export function GameHUD({
   captureArmies,
   onCaptureArmiesChange,
   embedded = false,
+  suppressCaptureControls = false,
+  suppressFortifyControls = false,
+  suppressPhaseAdvanceControls = false,
 }: Props) {
   const { phase, playing, setup, winnerIndex } = snapshot;
   const pc = playing?.pendingCapture;
@@ -214,8 +223,8 @@ export function GameHUD({
             {playing.subPhase === "reinforce" &&
               (embedded ? (
                 <p className="text-sm text-slate-400">
-                  Tap your regions:{" "}
-                  <span className="font-mono font-semibold text-emerald-400">1</span> army per tap.
+                  Tap a green region, then choose <span className="font-mono font-semibold text-emerald-400">1</span>,{" "}
+                  <span className="font-mono font-semibold text-emerald-400">1/2</span>, or all troops in the popup.
                 </p>
               ) : (
                 <p className="text-base text-slate-400 md:text-sm">
@@ -234,7 +243,7 @@ export function GameHUD({
           </div>
         )}
 
-      {phase === "playing" && playing?.pendingCapture && isMyTurn && pc && (
+      {phase === "playing" && playing?.pendingCapture && isMyTurn && pc && !suppressCaptureControls && (
         <div className="flex flex-col gap-3 rounded-xl border border-rose-500/35 bg-rose-950/40 px-3 py-3">
           <p className="font-mono text-xs uppercase tracking-[0.2em] text-rose-200/90 md:text-[10px]">
             Troop commitment
@@ -274,7 +283,7 @@ export function GameHUD({
         </div>
       )}
 
-      {phase === "playing" && playing?.subPhase === "fortify" && isMyTurn && fortifyMax > 0 && (
+      {phase === "playing" && playing?.subPhase === "fortify" && isMyTurn && fortifyMax > 0 && !suppressFortifyControls && (
         <div className="flex flex-wrap items-center gap-3">
           <label className="font-mono text-sm text-slate-500 md:text-xs" htmlFor="fort">
             Fortify armies
@@ -300,7 +309,11 @@ export function GameHUD({
       )}
 
       <div className="flex flex-col gap-3 rounded-xl border border-white/5 bg-black/20 p-3 md:flex-row md:flex-wrap md:items-center md:gap-3 md:p-4">
-        {phase === "playing" && playing?.subPhase === "attack" && isMyTurn && !playing?.pendingCapture && (
+        {phase === "playing" &&
+          playing?.subPhase === "attack" &&
+          isMyTurn &&
+          !playing?.pendingCapture &&
+          !suppressPhaseAdvanceControls && (
           <>
             <button
               type="button"
@@ -321,7 +334,10 @@ export function GameHUD({
             </label>
           </>
         )}
-        {phase === "playing" && playing?.subPhase === "fortify" && isMyTurn && (
+        {phase === "playing" &&
+          playing?.subPhase === "fortify" &&
+          isMyTurn &&
+          !suppressPhaseAdvanceControls && (
           <>
             <button
               type="button"
