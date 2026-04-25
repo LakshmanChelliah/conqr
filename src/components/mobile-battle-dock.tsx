@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { useReducedMotion } from "framer-motion";
+import type { MobileBattleGuidance, MobileGuidanceOptionTone } from "@/lib/mobile-battle-guidance";
 import type { PlayingSubPhase, RoomSnapshot } from "@/types/game-room";
 
 function dockTurnSummary(snapshot: RoomSnapshot, myPlayerIndex: number | null): {
@@ -42,18 +43,29 @@ function dockTurnSummary(snapshot: RoomSnapshot, myPlayerIndex: number | null): 
 type Props = {
   snapshot: RoomSnapshot;
   myPlayerIndex: number | null;
-  guidance: { title: string; subtitle: string };
+  guidance: MobileBattleGuidance;
   children: React.ReactNode;
+  tabAction?: React.ReactNode;
   /**
    * When false (e.g. mobile map fullscreen), the dock sits in normal layout below the map
    * instead of overlaying it: more usable map area on small screens.
    */
   overlayMap?: boolean;
+  /** Disable automatic expansion; useful in fullscreen where the map should stay stable. */
+  manualExpandOnly?: boolean;
 };
 
 const COLLAPSE_DRAG_PX = 52;
 /** Long enough to read troop counts and short coach copy before the sheet collapses. */
 const AUTO_HIDE_MS = 3200;
+
+const optionToneClass: Record<MobileGuidanceOptionTone, string> = {
+  primary: "border-cyan-400/35 bg-cyan-500/15 text-cyan-100",
+  success: "border-emerald-400/35 bg-emerald-500/15 text-emerald-100",
+  danger: "border-rose-400/35 bg-rose-500/15 text-rose-100",
+  warning: "border-amber-400/35 bg-amber-500/15 text-amber-100",
+  muted: "border-white/10 bg-white/[0.04] text-slate-300",
+};
 
 function isActivePlayerMyTurn(snapshot: RoomSnapshot, myPlayerIndex: number | null): boolean {
   const activeIdx = snapshot.setup?.activePlayerIndex ?? snapshot.playing?.activePlayerIndex;
@@ -80,10 +92,12 @@ export function MobileBattleDock({
   myPlayerIndex,
   guidance,
   children,
+  tabAction,
   overlayMap = true,
+  manualExpandOnly = false,
 }: Props) {
   const turn = dockTurnSummary(snapshot, myPlayerIndex);
-  const [expanded, setExpanded] = useState(true);
+  const [expanded, setExpanded] = useState(() => !manualExpandOnly);
   const prefersReducedMotion = useReducedMotion();
 
   const activeTroopCommitment =
@@ -123,6 +137,10 @@ export function MobileBattleDock({
 
   /** Every authoritative state change: show tab + auto-hide; reinforce/setup guards; troop commitment pinned open. */
   useEffect(() => {
+    if (manualExpandOnly) {
+      clearAutoHideTimer();
+      return;
+    }
     const pl = snapshot.playing;
     const phase = snapshot.phase;
     const myTurn = isActivePlayerMyTurn(snapshot, myPlayerIndex);
@@ -201,7 +219,7 @@ export function MobileBattleDock({
       setupIntroShownRef.current = true;
     }
     return () => cleanup();
-  }, [snapshot, myPlayerIndex, scheduleAutoHide, clearAutoHideTimer, activeTroopCommitment]);
+  }, [snapshot, myPlayerIndex, scheduleAutoHide, clearAutoHideTimer, activeTroopCommitment, manualExpandOnly]);
 
   const suppressClickRef = useRef(false);
   const dragRef = useRef<{
@@ -293,46 +311,53 @@ export function MobileBattleDock({
       style={{ paddingBottom: "max(0.5rem, env(safe-area-inset-bottom))" }}
     >
       <div className="pointer-events-auto overflow-hidden rounded-xl border border-white/[0.06] bg-slate-950/90 shadow-inner shadow-black/40">
-        <button
-          type="button"
-          aria-expanded={expanded}
-          aria-label={
-            activeTroopCommitment
-              ? "Troop commitment: confirm how many armies to move"
-              : expanded
-                ? "Minimize battle controls"
-                : "Show battle controls"
-          }
-          className="flex w-full touch-none select-none items-center gap-2 border-b border-white/[0.06] px-2 py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-cyan-500/40 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950"
-          onPointerDown={expanded ? onHandlePointerDown : undefined}
-          onPointerMove={expanded ? onHandlePointerMove : undefined}
-          onPointerUp={expanded ? onHandlePointerUp : undefined}
-          onClick={onTabClick}
-        >
-          <span className="mx-1 h-1 w-10 shrink-0 rounded-full bg-white/25" aria-hidden />
-          <span className="min-w-0 flex-1">
-            {turn?.myTurn ? (
-              <>
-                <p className="text-base font-bold tracking-tight text-emerald-300">Your turn</p>
-                <p className="mt-0.5 truncate text-sm font-medium text-cyan-100/90">{guidance.title}</p>
-              </>
-            ) : (
-              <>
-                <p className="truncate text-sm font-semibold text-cyan-100/95">{guidance.title}</p>
-                {turn && (
-                  <p className="truncate font-mono text-[10px] uppercase tracking-[0.18em] text-slate-500">
-                    {turn.kicker} · {turn.headline}
+        <div className="flex items-center gap-2 border-b border-white/[0.06] pr-2">
+          <button
+            type="button"
+            aria-expanded={expanded}
+            aria-label={
+              activeTroopCommitment
+                ? "Troop commitment: confirm how many armies to move"
+                : expanded
+                  ? "Minimize battle controls"
+                  : "Show battle controls"
+            }
+            className="flex min-w-0 flex-1 touch-none select-none items-center gap-2 px-2 py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-cyan-500/40 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950"
+            onPointerDown={expanded ? onHandlePointerDown : undefined}
+            onPointerMove={expanded ? onHandlePointerMove : undefined}
+            onPointerUp={expanded ? onHandlePointerUp : undefined}
+            onClick={onTabClick}
+          >
+            <span className="mx-1 h-1 w-10 shrink-0 rounded-full bg-white/25" aria-hidden />
+            <span className="min-w-0 flex-1">
+              {turn?.myTurn ? (
+                <>
+                  <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-emerald-300/85">
+                    {guidance.stateLabel}
                   </p>
-                )}
-              </>
+                  <p className="mt-0.5 truncate text-base font-bold tracking-tight text-emerald-100">
+                    {guidance.title}
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p className="truncate text-sm font-semibold text-cyan-100/95">{guidance.title}</p>
+                  {turn && (
+                    <p className="truncate font-mono text-[10px] uppercase tracking-[0.18em] text-slate-500">
+                      {turn.kicker} · {turn.headline}
+                    </p>
+                  )}
+                </>
+              )}
+            </span>
+            {expanded ? (
+              <ChevronDown className="h-5 w-5 shrink-0 text-slate-400" aria-hidden />
+            ) : (
+              <ChevronUp className="h-5 w-5 shrink-0 text-cyan-400/90" aria-hidden />
             )}
-          </span>
-          {expanded ? (
-            <ChevronDown className="h-5 w-5 shrink-0 text-slate-400" aria-hidden />
-          ) : (
-            <ChevronUp className="h-5 w-5 shrink-0 text-cyan-400/90" aria-hidden />
-          )}
-        </button>
+          </button>
+          {tabAction ? <div className="shrink-0 py-1.5">{tabAction}</div> : null}
+        </div>
 
         <div className={`grid ${transitionClass} ${expanded ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}>
           <div className="min-h-0 overflow-hidden">
@@ -340,6 +365,41 @@ export function MobileBattleDock({
               className={`max-h-[min(52vh,28rem)] overflow-y-auto overscroll-contain p-3 pt-2 ${!expanded ? "pointer-events-none invisible" : ""}`}
               aria-hidden={!expanded}
             >
+              <div className="mb-3 rounded-2xl border border-white/[0.06] bg-white/[0.035] p-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="font-mono text-[10px] uppercase tracking-[0.22em] text-slate-500">
+                      {guidance.stateLabel}
+                    </p>
+                    <p className="mt-1 text-sm font-semibold leading-snug text-slate-100">
+                      {guidance.primaryAction}
+                    </p>
+                  </div>
+                  {turn?.myTurn ? (
+                    <span className="shrink-0 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-2.5 py-1 font-mono text-[9px] uppercase tracking-[0.16em] text-emerald-200">
+                      Live
+                    </span>
+                  ) : null}
+                </div>
+                {guidance.secondaryAction ? (
+                  <p className="mt-2 text-xs leading-relaxed text-slate-400">{guidance.secondaryAction}</p>
+                ) : null}
+                {guidance.options.length > 0 ? (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {guidance.options.map((option) => (
+                      <span
+                        key={`${option.tone}-${option.label}`}
+                        className={[
+                          "inline-flex min-h-9 items-center rounded-full border px-3 py-1.5 text-xs font-semibold",
+                          optionToneClass[option.tone],
+                        ].join(" ")}
+                      >
+                        {option.label}
+                      </span>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
               {guidance.subtitle ? (
                 <p className="mb-3 text-xs leading-relaxed text-slate-400">{guidance.subtitle}</p>
               ) : null}

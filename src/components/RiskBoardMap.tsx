@@ -1,6 +1,6 @@
 "use client";
 
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import { Info } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -28,6 +28,49 @@ const CROSS_LINK_STROKE = {
   strokeDasharray: "5 6",
   strokeLinecap: "round" as const,
 };
+const INTRA_LINK_STROKE = {
+  stroke: "rgba(148, 163, 184, 0.18)",
+  strokeWidth: 1.1,
+  strokeDasharray: "2 8",
+  strokeLinecap: "round" as const,
+};
+
+const INTRA_CONTINENT_ADJACENCY_PAIRS: ReadonlyArray<readonly [string, string]> = (() => {
+  const seen = new Set<string>();
+  const out: [string, string][] = [];
+  for (const t of TERRITORIES) {
+    for (const adjId of t.adjacency) {
+      const adj = TERRITORY_BY_ID[adjId];
+      if (!adj || adj.continentId !== t.continentId) continue;
+      const a = t.id < adjId ? t.id : adjId;
+      const b = t.id < adjId ? adjId : t.id;
+      const key = `${a}:${b}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push([a, b]);
+    }
+  }
+  return out;
+})();
+
+const CONTINENT_LABELS = CONTINENT_ID_ORDER.map((continentId) => {
+  const territories = TERRITORIES.filter((t) => t.continentId === continentId);
+  const center = territories.reduce<[number, number]>(
+    (acc, t) => {
+      const [x, y] = centroid(t.pathData);
+      return [acc[0] + x, acc[1] + y];
+    },
+    [0, 0]
+  );
+  const count = Math.max(1, territories.length);
+  return {
+    continentId,
+    label: CONTINENT_DISPLAY_NAME[continentId],
+    bonus: CONTINENT_BONUS[continentId],
+    x: center[0] / count,
+    y: center[1] / count,
+  };
+});
 
 export function SpinBonusCaptureHud({
   snapshot,
@@ -166,8 +209,11 @@ type Props = {
   myPlayerIndex?: number | null;
   selectedTerritoryId: string | null;
   attackFromId: string | null;
+  fortifyFromId?: string | null;
   /** Valid click targets for the active local player; attack destinations stay red only. */
   acceptableTerritoryIds: ReadonlySet<string>;
+  /** Short, phase-specific coach copy rendered in the map corner. */
+  mapHint?: string;
   onTerritoryClick: (territoryId: string) => void;
   /** When true, map scrolls horizontally (narrow viewports); when false, fixed scale: no pan/zoom. */
   mobileHorizontalScroll: boolean;
@@ -183,12 +229,15 @@ export function RiskBoardMap({
   myPlayerIndex,
   selectedTerritoryId,
   attackFromId,
+  fortifyFromId,
   acceptableTerritoryIds,
+  mapHint,
   onTerritoryClick,
   mobileHorizontalScroll,
   mobileFullscreen = false,
   joinBottomWithPanel = false,
 }: Props) {
+  const prefersReducedMotion = useReducedMotion();
   const yourTurn =
     typeof activeTurnIndex === "number" &&
     myPlayerIndex !== null &&
@@ -322,6 +371,21 @@ export function RiskBoardMap({
       viewBox={`0 0 ${VB.w} ${VB.h}`}
       className="h-full w-full"
     >
+        <defs>
+          <radialGradient id="conqr-ocean-glow" cx="52%" cy="42%" r="74%">
+            <stop offset="0%" stopColor="rgba(15, 118, 110, 0.22)" />
+            <stop offset="46%" stopColor="rgba(15, 23, 42, 0.12)" />
+            <stop offset="100%" stopColor="rgba(2, 6, 23, 0.72)" />
+          </radialGradient>
+          <pattern id="conqr-ocean-grid" width="42" height="42" patternUnits="userSpaceOnUse">
+            <path d="M 42 0 L 0 0 0 42" fill="none" stroke="rgba(148,163,184,0.07)" strokeWidth="1" />
+          </pattern>
+          <filter id="conqr-territory-depth" x="-35%" y="-35%" width="170%" height="170%">
+            <feDropShadow dx="0" dy="4" stdDeviation="4" floodColor="rgba(0,0,0,0.48)" />
+          </filter>
+        </defs>
+        <rect width={VB.w} height={VB.h} fill="url(#conqr-ocean-glow)" />
+        <rect width={VB.w} height={VB.h} fill="url(#conqr-ocean-grid)" opacity={0.75} />
         <g className="pointer-events-none" aria-hidden>
           {CONTINENT_UNDERLAY_LAYERS.map((layer) =>
             layer.d ? (
@@ -330,13 +394,22 @@ export function RiskBoardMap({
                 d={layer.d}
                 fill={layer.fill}
                 stroke={layer.stroke}
-                strokeWidth={1}
+                strokeWidth={2}
                 strokeLinejoin="round"
+                opacity={0.95}
               />
             ) : null
           )}
         </g>
         <g className="pointer-events-none" aria-hidden>
+          {INTRA_CONTINENT_ADJACENCY_PAIRS.map(([idA, idB]) => {
+            const ta = TERRITORY_BY_ID[idA];
+            const tb = TERRITORY_BY_ID[idB];
+            if (!ta || !tb) return null;
+            const [x1, y1] = centroid(ta.pathData);
+            const [x2, y2] = centroid(tb.pathData);
+            return <line key={`intra-${idA}-${idB}`} x1={x1} y1={y1} x2={x2} y2={y2} {...INTRA_LINK_STROKE} />;
+          })}
           {CROSS_CONTINENT_ADJACENCY_PAIRS.map(([idA, idB]) => {
             const ta = TERRITORY_BY_ID[idA];
             const tb = TERRITORY_BY_ID[idB];
@@ -364,6 +437,30 @@ export function RiskBoardMap({
             );
           })}
         </g>
+        <g className="pointer-events-none" aria-hidden>
+          {CONTINENT_LABELS.map((label) => (
+            <g key={`continent-label-${label.continentId}`} opacity={0.84}>
+              <text
+                x={label.x}
+                y={label.y - 45}
+                textAnchor="middle"
+                className="fill-slate-300/80 font-mono text-[13px] font-bold uppercase tracking-[0.22em]"
+                style={{ textShadow: "0 2px 10px rgba(2,6,23,0.9)" }}
+              >
+                {label.label}
+              </text>
+              <text
+                x={label.x}
+                y={label.y - 29}
+                textAnchor="middle"
+                className="fill-cyan-200/75 font-mono text-[10px] font-semibold uppercase tracking-[0.18em]"
+                style={{ textShadow: "0 2px 8px rgba(2,6,23,0.9)" }}
+              >
+                +{label.bonus} bonus
+              </text>
+            </g>
+          ))}
+        </g>
         {orderedTerritories.map((t) => {
           const cell = snapshot.territoryState[t.id];
           const armies = cell?.armies ?? 0;
@@ -375,8 +472,9 @@ export function RiskBoardMap({
                 d={t.pathData}
                 fill={fillFor(t.id)}
                 stroke={STROKE_DEFAULT}
-                strokeWidth={1.2}
+                strokeWidth={1.6}
                 className="pointer-events-none transition-opacity duration-75 ease-out"
+                filter="url(#conqr-territory-depth)"
               />
               <text
                 x={cx}
@@ -417,15 +515,38 @@ export function RiskBoardMap({
             {[...acceptableGreenIds].map((id) => {
               const t = TERRITORY_BY_ID[id];
               if (!t) return null;
-              const focused = selectedTerritoryId === id || attackFromId === id;
+              const isFortifySource =
+                snapshot.phase === "playing" &&
+                snapshot.playing?.subPhase === "fortify" &&
+                fortifyFromId === id;
+              const focused = selectedTerritoryId === id || attackFromId === id || isFortifySource;
+              const shouldPulse = !isFortifySource && prefersReducedMotion !== true;
               return (
-                <path
+                <motion.path
                   key={`acc-${id}`}
                   d={t.pathData}
-                  fill="none"
+                  fill={isFortifySource ? "rgba(52, 211, 153, 0.2)" : focused ? "rgba(52, 211, 153, 0.16)" : "rgba(52, 211, 153, 0.06)"}
                   stroke="rgba(52, 211, 153, 0.92)"
-                  strokeWidth={focused ? 4 : 3}
+                  strokeWidth={isFortifySource ? 5.5 : focused ? 5 : 3.5}
                   strokeLinejoin="round"
+                  strokeDasharray={focused ? undefined : "10 7"}
+                  style={{
+                    filter: isFortifySource
+                      ? "drop-shadow(0 0 12px rgba(52, 211, 153, 0.86))"
+                      : focused
+                      ? "drop-shadow(0 0 10px rgba(52, 211, 153, 0.72))"
+                      : "drop-shadow(0 0 7px rgba(52, 211, 153, 0.45))",
+                  }}
+                  animate={
+                    !shouldPulse
+                      ? undefined
+                      : { strokeOpacity: focused ? [1, 0.7, 1] : [0.95, 0.55, 0.95] }
+                  }
+                  transition={
+                    !shouldPulse
+                      ? undefined
+                      : { duration: focused ? 1.2 : 1.8, repeat: Infinity, ease: "easeInOut" }
+                  }
                 />
               );
             })}
@@ -437,13 +558,17 @@ export function RiskBoardMap({
               const t = TERRITORY_BY_ID[id];
               if (!t) return null;
               return (
-                <path
+                <motion.path
                   key={`atk-adj-${id}`}
                   d={t.pathData}
-                  fill="none"
+                  fill="rgba(248, 113, 113, 0.1)"
                   stroke="rgba(248, 113, 113, 0.95)"
-                  strokeWidth={3}
+                  strokeWidth={4}
                   strokeLinejoin="round"
+                  strokeDasharray="8 5"
+                  style={{ filter: "drop-shadow(0 0 9px rgba(248, 113, 113, 0.58))" }}
+                  animate={prefersReducedMotion ? undefined : { strokeOpacity: [1, 0.5, 1] }}
+                  transition={prefersReducedMotion ? undefined : { duration: 1.25, repeat: Infinity, ease: "easeInOut" }}
                 />
               );
             })}
@@ -521,7 +646,11 @@ export function RiskBoardMap({
         </div>
       )}
       <p className="pointer-events-none absolute bottom-2 right-2 max-w-[14rem] text-right font-mono text-xs text-slate-500 md:max-w-[12rem] md:text-[10px]">
-        {yourTurn ? (
+        {yourTurn && mapHint ? (
+          <span className="rounded-lg border border-emerald-400/25 bg-slate-950/80 px-2 py-1 text-emerald-200/95 shadow-md backdrop-blur-sm">
+            {mapHint}
+          </span>
+        ) : yourTurn ? (
           <span className="text-emerald-300/95">Your turn: tap the map</span>
         ) : mobileHorizontalScroll ? (
           <span>Swipe sideways for the full board</span>

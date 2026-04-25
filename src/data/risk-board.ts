@@ -48,11 +48,13 @@ export function getContinentBonus(continentId: ContinentId): number {
   return CONTINENT_BONUS[continentId];
 }
 
-function hexPath(cx: number, cy: number, r = 24): string {
+function territoryPath(cx: number, cy: number, id: string, r = 29): string {
+  const seed = Array.from(id).reduce((sum, ch, idx) => sum + ch.charCodeAt(0) * (idx + 3), 0);
   const pts: string[] = [];
-  for (let i = 0; i < 6; i++) {
-    const a = (Math.PI / 3) * i - Math.PI / 6;
-    pts.push(`${(cx + r * Math.cos(a)).toFixed(1)},${(cy + r * Math.sin(a)).toFixed(1)}`);
+  for (let i = 0; i < 8; i++) {
+    const a = (Math.PI / 4) * i - Math.PI / 8;
+    const ripple = 0.9 + (((seed + i * 17) % 23) / 100);
+    pts.push(`${(cx + r * ripple * Math.cos(a)).toFixed(1)},${(cy + r * ripple * Math.sin(a)).toFixed(1)}`);
   }
   return `M ${pts[0]} L ${pts.slice(1).join(" L ")} Z`;
 }
@@ -199,7 +201,7 @@ export const TERRITORIES: Territory[] = META.map((m) => {
     name: m.name,
     continentId: m.continentId,
     adjacency: ADJ[m.id],
-    pathData: hexPath(cx, cy, 24),
+    pathData: territoryPath(cx, cy, m.id),
   };
 });
 
