@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Users, Volume2, VolumeX } from "lucide-react";
+import { Layers, Users, Volume2, VolumeX } from "lucide-react";
 import type PartySocket from "partysocket";
 import { EmoteBubble } from "@/components/emote-bubble";
 import type { ActiveEmote } from "@/lib/active-emotes";
@@ -148,6 +148,15 @@ export function InGameSquadRoster({
                   {isYou && (
                     <span className="rounded-md border border-[color:var(--wax-red)]/45 bg-[color:var(--wax-red)]/12 px-2 py-1 text-xs font-semibold uppercase tracking-wide text-[color:var(--wax-red)] md:text-[10px]">
                       You
+                    </span>
+                  )}
+                  {snapshot.gameRules?.cardsEnabled && snapshot.cardCounts && snapshot.cardCounts[p.playerIndex] !== undefined && phase !== "lobby" && (
+                    <span
+                      className="inline-flex items-center gap-1 rounded-md border border-[color:var(--paper-stroke)] bg-[color:var(--parchment-inset)]/70 px-2 py-1 font-mono text-xs text-[color:var(--ink-strong)] md:py-0.5 md:text-[10px]"
+                      title={`${snapshot.cardCounts[p.playerIndex]} card${snapshot.cardCounts[p.playerIndex] === 1 ? "" : "s"} in hand`}
+                    >
+                      <Layers className="h-3 w-3" aria-hidden />
+                      {snapshot.cardCounts[p.playerIndex]}
                     </span>
                   )}
                   {!isYou && onToggleMute && (

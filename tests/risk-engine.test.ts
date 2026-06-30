@@ -134,6 +134,7 @@ function buildPlaying(
       reinforcementsRemaining: 0,
       hasFortified: false,
       capturesTowardSpinBonus: 0,
+      earnedCardThisTurn: false,
     },
     lastCombat: null,
     winnerIndex: null,
@@ -354,8 +355,9 @@ describe("combat — oneCombatRoundEnemy via tryAttack", () => {
       siberia: { ownerIndex: 1, armies: 1 },
       madagascar: { ownerIndex: 1, armies: 1 },
     });
+    /** P(capture) ≈ 42% per attempt at 3 dice vs 1; 40 attempts ⇒ flake ≪ 1e-9. */
     let captured = false;
-    for (let attempt = 0; attempt < 5 && !captured; attempt++) {
+    for (let attempt = 0; attempt < 40 && !captured; attempt++) {
       const r = tryAttack(s, HOST_CONN, "ural", "siberia");
       if (!r.ok) continue;
       if (r.session.lastCombat?.captured) {

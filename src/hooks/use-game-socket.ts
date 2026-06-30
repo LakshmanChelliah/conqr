@@ -6,6 +6,7 @@ import {
   type EmoteId,
   type GameLobbySettings,
   type RoomSnapshot,
+  type SeatDossier,
   type ServerToClientMessage,
 } from "@/types/game-room";
 import {
@@ -53,6 +54,10 @@ export type UseGameSocket = {
   /** Ephemeral: ring buffer (latest-last) of recently received emote bursts. */
   emoteEvents: EmoteEvent[];
   sendEmote: (emoteId: EmoteId) => void;
+  /** Most recent private payload (hand + mission) for the local seat. */
+  dossier: SeatDossier | null;
+  /** Trade a 3-card set from the local hand; server validates the set. */
+  sendTradeCards: (cardIds: [string, string, string]) => void;
 };
 
 /**
@@ -73,6 +78,7 @@ export function useGameSocket({
   const [actionHint, setActionHint] = useState<string | null>(null);
   const [resumeMeta, setResumeMeta] = useState<ResumeMeta | null>(() => readResumeMeta(roomId));
   const [emoteEvents, setEmoteEvents] = useState<EmoteEvent[]>([]);
+  const [dossier, setDossier] = useState<SeatDossier | null>(null);
 
   const socketRef = useRef<PartySocket | null>(null);
   const resumeSentRef = useRef(false);
@@ -147,6 +153,12 @@ export function useGameSocket({
     socket.send(JSON.stringify({ type: "emote", emoteId }));
   }, []);
 
+  const sendTradeCards = useCallback((cardIds: [string, string, string]) => {
+    const socket = socketRef.current;
+    if (!socket || socket.readyState !== WebSocket.OPEN) return;
+    socket.send(JSON.stringify({ type: "tradeCards", cardIds }));
+  }, []);
+
   // Cancel any pending settings debounce as soon as we leave lobby; otherwise
   // a stale lobby setting could land moments after the game starts.
   useEffect(() => {
@@ -163,8 +175,10 @@ export function useGameSocket({
   useEffect(() => {
     if (snapshot?.phase === "lobby") {
       clearResumeMeta(roomId);
-      /* eslint-disable-next-line react-hooks/set-state-in-effect -- snapshot-driven reset */
+      /* eslint-disable react-hooks/set-state-in-effect -- snapshot-driven resets */
       setResumeMeta(null);
+      setDossier(null);
+      /* eslint-enable react-hooks/set-state-in-effect */
     }
   }, [snapshot?.phase, roomId]);
 
@@ -203,6 +217,13 @@ export function useGameSocket({
         }
         if (data?.type === "actionRejected" && typeof (data as { reason?: string }).reason === "string") {
           pushHint((data as { reason: string }).reason);
+          return;
+        }
+        if (data?.type === "seatDossier") {
+          const raw = (data as { dossier?: unknown }).dossier;
+          if (raw && typeof raw === "object") {
+            setDossier(raw as SeatDossier);
+          }
           return;
         }
         if (data?.type === "emoteBroadcast") {
@@ -301,5 +322,7 @@ export function useGameSocket({
     queueLobbyNumericSettings,
     emoteEvents,
     sendEmote,
+    dossier,
+    sendTradeCards,
   };
 }

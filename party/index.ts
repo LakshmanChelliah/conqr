@@ -7,6 +7,7 @@ import {
   markPlayerForfeitedAtPlayerIndex,
   markPlayerDisconnected,
   resumeSeatByToken,
+  seatDossierFor,
   sessionToSnapshot,
   tryStartGame,
   type GameSession,
@@ -35,6 +36,8 @@ const EMOTE_ID_SET: ReadonlySet<string> = new Set(EMOTE_IDS);
 function sanitizeLobbySettings(s: GameLobbySettings): GameLobbySettings {
   const clamp = (v: number, lo: number, hi: number) =>
     Math.min(hi, Math.max(lo, Math.floor(Number.isFinite(v) ? v : lo)));
+  const cardSetMode = s.cardSetMode === "fixed" ? "fixed" : "classic";
+  const winCondition = s.winCondition === "missions" ? "missions" : "domination";
   return {
     bonusSpinsEnabled: Boolean(s.bonusSpinsEnabled),
     territoriesPerSpinBonus: clamp(s.territoriesPerSpinBonus, 1, 10),
@@ -43,6 +46,10 @@ function sanitizeLobbySettings(s: GameLobbySettings): GameLobbySettings {
     /** Default true when omitted (older persisted snapshots). */
     turboAttackByDefault: s.turboAttackByDefault !== false,
     showThreatIndicators: Boolean(s.showThreatIndicators),
+    /** Default true when omitted (older persisted snapshots). */
+    cardsEnabled: s.cardsEnabled !== false,
+    cardSetMode,
+    winCondition,
   };
 }
 
@@ -155,6 +162,12 @@ function parseClientMessage(raw: string): ClientToServerMessage | null {
     if (t === "resolveBonusSpin") return { type: "resolveBonusSpin" };
     if (t === "returnToLobby") return { type: "returnToLobby" };
     if (t === "forfeit") return { type: "forfeit" };
+    if (t === "tradeCards") {
+      const rawIds = (data as { cardIds?: unknown }).cardIds;
+      if (!Array.isArray(rawIds) || rawIds.length !== 3) return null;
+      if (!rawIds.every((id) => typeof id === "string" && id.length > 0)) return null;
+      return { type: "tradeCards", cardIds: [rawIds[0]!, rawIds[1]!, rawIds[2]!] as [string, string, string] };
+    }
     if (t === "resumeSeat") {
       const resumeToken = (data as { resumeToken?: unknown }).resumeToken;
       return typeof resumeToken === "string"
@@ -185,8 +198,39 @@ export default class Server implements Party.Server {
     windowMs: EMOTE_RATE_LIMIT_WINDOW_MS,
     max: EMOTE_RATE_LIMIT_MAX,
   });
+  /**
+   * Last seatDossier digest sent per seat, keyed by `playerIndex`. Used to
+   * skip redundant unicasts when the seat's hand/mission hasn't changed.
+   */
+  private lastDossierDigest = new Map<number, string>();
 
   constructor(readonly room: Party.Room) {}
+
+  /**
+   * After any mutation, recompute each seated player's private dossier and
+   * unicast it iff it changed (hand length / contents / mission). Mirrors the
+   * existing seatSecret unicast pattern.
+   *
+   * `force` resends even when the digest matches — used after seat resume so
+   * the reconnecting client always gets fresh state.
+   */
+  private dispatchSeatDossiers(force = false) {
+    if (!this.gameSession) return;
+    const conns = [...this.room.getConnections()];
+    for (const p of this.gameSession.players) {
+      const dossier = seatDossierFor(this.gameSession, p.playerIndex);
+      if (!dossier) continue;
+      const digest = JSON.stringify(dossier);
+      const prior = this.lastDossierDigest.get(p.playerIndex);
+      if (!force && prior === digest) continue;
+      this.lastDossierDigest.set(p.playerIndex, digest);
+      if (!p.connectionId) continue;
+      const conn = conns.find((c) => c.id === p.connectionId);
+      if (!conn) continue;
+      const msg: ServerToClientMessage = { type: "seatDossier", dossier };
+      conn.send(JSON.stringify(msg));
+    }
+  }
 
   private sortedLobby(): LobbyRow[] {
     return [...this.lobby.values()].sort((a, b) => a.connectedAt - b.connectedAt);
@@ -315,6 +359,7 @@ export default class Server implements Party.Server {
     this.gameSession = s;
     this.bump();
     this.broadcastSnapshot();
+    this.dispatchSeatDossiers();
     await this.scheduleReconnectAlarm();
   }
 
@@ -422,6 +467,7 @@ export default class Server implements Party.Server {
       this.gameSession = started.session;
       this.lobby.clear();
       this.emoteLimiter.clear();
+      this.lastDossierDigest.clear();
       this.bump();
       this.broadcastSnapshot();
       for (const p of this.gameSession.players) {
@@ -435,6 +481,7 @@ export default class Server implements Party.Server {
         };
         conn.send(JSON.stringify(secret));
       }
+      this.dispatchSeatDossiers(true);
       return;
     }
 
@@ -450,6 +497,7 @@ export default class Server implements Party.Server {
       this.gameSession = null;
       this.lobby.clear();
       this.emoteLimiter.clear();
+      this.lastDossierDigest.clear();
       let connectedAt = Date.now();
       for (const c of this.room.getConnections()) {
         const nm = nameByConn.get(c.id) ?? "";
@@ -486,6 +534,7 @@ export default class Server implements Party.Server {
       this.gameSession = result.session;
       this.bump();
       this.broadcastSnapshot();
+      this.dispatchSeatDossiers(true);
       void this.scheduleReconnectAlarm();
       return;
     }
@@ -500,6 +549,7 @@ export default class Server implements Party.Server {
     this.gameSession = result.session;
     this.bump();
     this.broadcastSnapshot();
+    this.dispatchSeatDossiers();
   }
 }
 
