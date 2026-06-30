@@ -10,9 +10,12 @@ import { EliminatedOverlay } from "@/components/eliminated-overlay";
 import { GameOverModal } from "@/components/game-over-modal";
 import { MissingPartyHost } from "@/components/missing-party-host";
 import { ReconnectGraceBanner } from "@/components/reconnect-grace-banner";
+import { FirstRunTutorial } from "@/components/first-run-tutorial";
 import { LobbySetupModal } from "@/components/lobby/lobby-setup-modal";
 import { LobbyView } from "@/components/lobby/lobby-view";
+import { useGameFeel } from "@/hooks/use-game-feel";
 import { useGameSocket } from "@/hooks/use-game-socket";
+import { readTutorialDismissed, writeTutorialDismissed } from "@/lib/tutorial-storage";
 import { copyTextToClipboard } from "@/lib/copy-to-clipboard";
 import { GAME_OVER_MODAL_BUFFER_MS, combatDiceFeedbackDelayMs } from "@/lib/combat-dice-timing";
 import {
@@ -49,6 +52,8 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
     sendReturnToLobby,
     sendLobbyGameSettings,
     queueLobbyNumericSettings,
+    emoteEvents,
+    sendEmote,
   } = useGameSocket({ host, roomId });
 
   const prefersReducedMotion = useReducedMotion();
@@ -60,6 +65,7 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
   const [gameOverRevealAllowed, setGameOverRevealAllowed] = useState(false);
   const [lobbySettingsDraft, setLobbySettingsDraft] = useState<GameLobbySettings>(DEFAULT_GAME_LOBBY_SETTINGS);
   const [matchSettingsPanelOpen, setMatchSettingsPanelOpen] = useState(false);
+  const [tutorialOpen, setTutorialOpen] = useState(false);
   /** Truthy when the user explicitly clicked "Set up" / "Edit" on their roster row. */
   const [seatEditorRequested, setSeatEditorRequested] = useState(false);
   /** Sticky: once the first-time modal is dismissed in this lobby visit, do not auto-open it again. */
@@ -182,6 +188,24 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
     if (!snapshot) return undefined;
     return resolveMySeat(snapshot.players, snapshot.phase, myConnectionId, resumeMeta?.playerIndex ?? null);
   }, [snapshot, myConnectionId, resumeMeta?.playerIndex]);
+
+  useGameFeel({ snapshot, emoteEvents, myPlayerIndex: mySeat?.playerIndex ?? null });
+
+  /** Auto-open the tutorial the first time we land on an active match (post-lobby). */
+  useEffect(() => {
+    if (!snapshot) return;
+    if (snapshot.phase === "lobby" || snapshot.phase === "ended") return;
+    if (mySeat?.status !== "active") return;
+    if (readTutorialDismissed()) return;
+    /* eslint-disable-next-line react-hooks/set-state-in-effect -- one-shot first-run nudge */
+    setTutorialOpen(true);
+  }, [snapshot, mySeat?.status]);
+
+  const closeTutorial = useCallback(() => {
+    setTutorialOpen(false);
+    writeTutorialDismissed();
+  }, []);
+  const openTutorial = useCallback(() => setTutorialOpen(true), []);
 
   const lobbyTakenColors = useMemo(
     () => lobbyTakenColorIndices(snapshot ?? null, myConnectionId),
@@ -309,6 +333,9 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
               pendingResumePlayerIndex={resumeMeta?.playerIndex ?? null}
               socketRef={socketRef}
               suppressDiceOverlay={snapshot.phase === "ended" && gameOverRevealAllowed}
+              emoteEvents={emoteEvents}
+              onSendEmote={sendEmote}
+              onOpenTutorial={openTutorial}
             />
 
             <EliminatedOverlay
@@ -379,6 +406,8 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
           </p>
         )}
       </div>
+
+      <FirstRunTutorial open={tutorialOpen} onClose={closeTutorial} />
     </div>
   );
 }

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import PartySocket from "partysocket";
 import {
+  type EmoteId,
   type GameLobbySettings,
   type RoomSnapshot,
   type ServerToClientMessage,
@@ -17,7 +18,21 @@ import { normalizeColorIndex } from "@/lib/lobby-colors";
 
 const ACTION_HINT_TIMEOUT_MS = 5000;
 
+/** How many recent emote events the hook keeps in the ring buffer. */
+const EMOTE_BUFFER_LIMIT = 24;
+
 type ConnectionStatus = "connecting" | "open" | "closed" | "error";
+
+/**
+ * Each broadcast becomes one immutable event with a monotonic `key` consumers
+ * can rely on for animations / deduplication.
+ */
+export type EmoteEvent = {
+  key: number;
+  playerIndex: number;
+  emoteId: EmoteId;
+  atMs: number;
+};
 
 export type UseGameSocket = {
   status: ConnectionStatus;
@@ -35,6 +50,9 @@ export type UseGameSocket = {
   sendLobbyGameSettings: (partial: Partial<GameLobbySettings>) => void;
   /** Debounced send used by numeric lobby inputs; cancels itself when phase changes. */
   queueLobbyNumericSettings: (partial: Partial<GameLobbySettings>) => void;
+  /** Ephemeral: ring buffer (latest-last) of recently received emote bursts. */
+  emoteEvents: EmoteEvent[];
+  sendEmote: (emoteId: EmoteId) => void;
 };
 
 /**
@@ -54,11 +72,13 @@ export function useGameSocket({
   const [error, setError] = useState<string | null>(null);
   const [actionHint, setActionHint] = useState<string | null>(null);
   const [resumeMeta, setResumeMeta] = useState<ResumeMeta | null>(() => readResumeMeta(roomId));
+  const [emoteEvents, setEmoteEvents] = useState<EmoteEvent[]>([]);
 
   const socketRef = useRef<PartySocket | null>(null);
   const resumeSentRef = useRef(false);
   const actionHintTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lobbySettingsDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const emoteKeyRef = useRef(0);
 
   const clearActionHintTimeout = useCallback(() => {
     if (actionHintTimeoutRef.current) {
@@ -121,6 +141,12 @@ export function useGameSocket({
     [sendLobbyGameSettings]
   );
 
+  const sendEmote = useCallback((emoteId: EmoteId) => {
+    const socket = socketRef.current;
+    if (!socket || socket.readyState !== WebSocket.OPEN) return;
+    socket.send(JSON.stringify({ type: "emote", emoteId }));
+  }, []);
+
   // Cancel any pending settings debounce as soon as we leave lobby; otherwise
   // a stale lobby setting could land moments after the game starts.
   useEffect(() => {
@@ -177,6 +203,31 @@ export function useGameSocket({
         }
         if (data?.type === "actionRejected" && typeof (data as { reason?: string }).reason === "string") {
           pushHint((data as { reason: string }).reason);
+          return;
+        }
+        if (data?.type === "emoteBroadcast") {
+          const playerIndex = (data as { playerIndex?: unknown }).playerIndex;
+          const emoteId = (data as { emoteId?: unknown }).emoteId;
+          const atMs = (data as { atMs?: unknown }).atMs;
+          if (
+            typeof playerIndex === "number" &&
+            Number.isFinite(playerIndex) &&
+            typeof emoteId === "string" &&
+            typeof atMs === "number" &&
+            Number.isFinite(atMs)
+          ) {
+            emoteKeyRef.current += 1;
+            const evt: EmoteEvent = {
+              key: emoteKeyRef.current,
+              playerIndex: Math.floor(playerIndex),
+              emoteId: emoteId as EmoteId,
+              atMs,
+            };
+            setEmoteEvents((prev) => {
+              const next = prev.length >= EMOTE_BUFFER_LIMIT ? prev.slice(-EMOTE_BUFFER_LIMIT + 1) : prev;
+              return [...next, evt];
+            });
+          }
           return;
         }
         if (data?.type === "snapshot" && (data as { snapshot?: RoomSnapshot }).snapshot) {
@@ -248,5 +299,7 @@ export function useGameSocket({
     sendReturnToLobby,
     sendLobbyGameSettings,
     queueLobbyNumericSettings,
+    emoteEvents,
+    sendEmote,
   };
 }

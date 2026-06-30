@@ -76,6 +76,12 @@ export type GameLobbySettings = {
    * Set false for classic single-roll until each player turns turbo on.
    */
   turboAttackByDefault: boolean;
+  /**
+   * Opt-in: when on, the map pulses faint red rings on your borders where an
+   * adjacent enemy stack outsizes yours by 2+ armies. Pure UX (computed
+   * client-side); does not affect engine validation.
+   */
+  showThreatIndicators: boolean;
 };
 
 /** Applied rules for the current match (subset of lobby settings, normalized names). */
@@ -85,6 +91,7 @@ export type GameRules = {
   startingArmiesPerPlayer: number;
   setupPlacementsPerTurn: number;
   turboAttackByDefault: boolean;
+  showThreatIndicators: boolean;
 };
 
 export const DEFAULT_GAME_LOBBY_SETTINGS: GameLobbySettings = {
@@ -93,6 +100,7 @@ export const DEFAULT_GAME_LOBBY_SETTINGS: GameLobbySettings = {
   startingArmiesPerPlayer: 8,
   setupPlacementsPerTurn: 1,
   turboAttackByDefault: true,
+  showThreatIndicators: false,
 };
 
 /** Grace period for disconnected players to reconnect before forfeit. */
@@ -105,6 +113,7 @@ export function lobbySettingsToGameRules(settings: GameLobbySettings): GameRules
     startingArmiesPerPlayer: settings.startingArmiesPerPlayer,
     setupPlacementsPerTurn: settings.setupPlacementsPerTurn,
     turboAttackByDefault: settings.turboAttackByDefault,
+    showThreatIndicators: settings.showThreatIndicators,
   };
 }
 
@@ -118,6 +127,7 @@ export function mergeGameLobbySettings(
     startingArmiesPerPlayer: partial.startingArmiesPerPlayer ?? current.startingArmiesPerPlayer,
     setupPlacementsPerTurn: partial.setupPlacementsPerTurn ?? current.setupPlacementsPerTurn,
     turboAttackByDefault: partial.turboAttackByDefault ?? current.turboAttackByDefault,
+    showThreatIndicators: partial.showThreatIndicators ?? current.showThreatIndicators,
   };
 }
 
@@ -163,6 +173,32 @@ export type RoomSnapshot = {
   gameRules?: GameRules;
 };
 
+/**
+ * Stable emote glyph identifiers. Adding a new emote is safe (old clients
+ * render an unknown id as a generic glyph); removing or repurposing one is a
+ * breaking change.
+ */
+export type EmoteId =
+  | "gg"
+  | "salute"
+  | "taunt"
+  | "cunning"
+  | "mercy"
+  | "steady"
+  | "banzai"
+  | "curse";
+
+export const EMOTE_IDS: ReadonlyArray<EmoteId> = [
+  "gg",
+  "salute",
+  "taunt",
+  "cunning",
+  "mercy",
+  "steady",
+  "banzai",
+  "curse",
+];
+
 export type ClientToServerMessage =
   | { type: "setName"; name: string }
   /** Lobby: set callsign and color (colorIndex 0–5; omit for default by join order). */
@@ -192,14 +228,21 @@ export type ClientToServerMessage =
   /** Surrender the current match; connection stays open for spectating. */
   | { type: "forfeit" }
   /** Reclaim seat after disconnect using token from seatSecret (in-match). */
-  | { type: "resumeSeat"; resumeToken: string };
+  | { type: "resumeSeat"; resumeToken: string }
+  /**
+   * Any seated player (lobby or in-match). Server rate-limits per seat; never
+   * mutates `gameSession` or bumps `revision`; broadcast as `emoteBroadcast`.
+   */
+  | { type: "emote"; emoteId: EmoteId };
 
 export type ServerToClientMessage =
   | { type: "snapshot"; snapshot: RoomSnapshot }
   | { type: "assignedId"; connectionId: string }
   | { type: "actionRejected"; reason: string }
   /** Unicast only: never broadcast; used to persist reconnect token client-side. */
-  | { type: "seatSecret"; resumeToken: string; playerIndex: number };
+  | { type: "seatSecret"; resumeToken: string; playerIndex: number }
+  /** Broadcast: emote bursts (does not bump `revision` or mutate game state). */
+  | { type: "emoteBroadcast"; playerIndex: number; emoteId: EmoteId; atMs: number };
 
 /** @deprecated Use PlayerPublic: kept for gradual migration */
 export type RoomPlayerStub = Pick<PlayerPublic, "connectionId" | "connectedAt" | "displayName">;

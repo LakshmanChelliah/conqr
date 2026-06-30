@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { ChevronDown, Settings2, Sparkles, Zap } from "lucide-react";
+import { ChevronDown, Eye, Settings2, Sparkles, Zap } from "lucide-react";
 import type { GameLobbySettings } from "@/types/game-room";
 
 type Props = {
@@ -91,6 +91,8 @@ export function HostSettingsPanel({
                   {settings.setupPlacementsPerTurn === 1 ? "" : "s"}/turn
                   {" · "}
                   turbo attack default {settings.turboAttackByDefault ? "on" : "off"}
+                  {" · "}
+                  threat rings {settings.showThreatIndicators ? "on" : "off"}
                 </p>
               </div>
             </div>
@@ -239,6 +241,47 @@ export function HostSettingsPanel({
                 </span>
                 <span className="min-w-[2rem] text-sm font-medium text-[color:var(--ink-strong)] tabular-nums" aria-hidden>
                   {settings.turboAttackByDefault ? "On" : "Off"}
+                </span>
+              </label>
+            </div>
+          </div>
+
+          {/* Threat indicators (opt-in) */}
+          <div className="parchment-inset-card rounded-xl p-4 md:p-5">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+              <div className="flex min-w-0 gap-3">
+                <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[color:var(--wax-red)]/12 text-[color:var(--wax-red)] ring-1 ring-[color:var(--wax-red)]/30">
+                  <Eye className="h-4 w-4" aria-hidden />
+                </div>
+                <div className="min-w-0 pt-0.5">
+                  <p className="font-medium text-[color:var(--ink-strong)]">Threat indicators</p>
+                  <p className="mt-1 text-sm leading-relaxed text-[color:var(--ink-faint)]">
+                    Pulse a faint red ring on your border regions when an adjacent enemy outsizes you by 2+ armies.
+                    Pure UX; the engine is unchanged.
+                  </p>
+                </div>
+              </div>
+              <label className="relative inline-flex shrink-0 cursor-pointer items-center gap-3 self-start sm:pt-1">
+                <span className="sr-only">Show threat indicators on the map</span>
+                <input
+                  type="checkbox"
+                  className="peer sr-only"
+                  checked={settings.showThreatIndicators}
+                  disabled={disabled}
+                  onChange={(e) => {
+                    const v = e.target.checked;
+                    onSetSettingsDraft((s) => ({ ...s, showThreatIndicators: v }));
+                    sendLobbyGameSettings({ showThreatIndicators: v });
+                  }}
+                />
+                <span
+                  className="relative h-8 w-[3.25rem] shrink-0 rounded-full border border-[color:var(--paper-stroke)] bg-[color:var(--parchment-inset)] transition-colors peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[color:var(--wax-gold)] peer-disabled:cursor-not-allowed peer-disabled:opacity-50 peer-checked:border-[color:var(--wax-red)] peer-checked:bg-[color:var(--wax-red)] peer-checked:[&>span]:translate-x-[1.25rem]"
+                  aria-hidden
+                >
+                  <span className="pointer-events-none absolute left-0.5 top-0.5 block h-7 w-7 rounded-full bg-[color:var(--parchment-bg)] shadow-sm transition-transform duration-200 ease-out border border-[color:var(--paper-stroke)]" />
+                </span>
+                <span className="min-w-[2rem] text-sm font-medium text-[color:var(--ink-strong)] tabular-nums" aria-hidden>
+                  {settings.showThreatIndicators ? "On" : "Off"}
                 </span>
               </label>
             </div>
