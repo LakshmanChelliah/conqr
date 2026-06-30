@@ -1,6 +1,9 @@
 import type * as Party from "partykit/server";
 import { createEmoteRateLimiter, type EmoteRateLimiter } from "./emote-rate-limiter";
+import { runBotTurnTick } from "./bot-policy";
+import { mulberry32, nonceSeed } from "./rng";
 import {
+  applyBotGameMessage,
   applyForfeitEffects,
   applyGameMessage,
   emptyTerritoryState,
@@ -18,6 +21,7 @@ import {
   EMOTE_IDS,
   mergeGameLobbySettings,
   RECONNECT_GRACE_MS,
+  type BotDifficulty,
   type ClientToServerMessage,
   type EmoteId,
   type GameLobbySettings,
@@ -27,6 +31,24 @@ import {
 } from "../src/types/game-room";
 
 const MAX_NAME_LENGTH = 24;
+/** Hard cap on how many seats (humans + bots) the room accepts. */
+const MAX_SEATS = 6;
+/** Min / max delay between bot ticks; randomised per tick so play feels human. */
+const BOT_TICK_MIN_MS = 700;
+const BOT_TICK_MAX_MS = 1700;
+/** Pool of callsigns assigned round-robin when a bot is added. */
+const BOT_CALLSIGN_POOL: readonly string[] = [
+  "CPU Alpha",
+  "CPU Bravo",
+  "Iron Vasquez",
+  "Cmdr. K-9",
+  "Lt. Atlas",
+  "Maj. Rook",
+  "Sgt. Cipher",
+  "Col. Echo",
+];
+/** Available bot difficulties; used by sanitiser. */
+const BOT_DIFFICULTIES: ReadonlySet<BotDifficulty> = new Set<BotDifficulty>(["recruit", "veteran", "general"]);
 
 /** Window (ms) over which `EMOTE_RATE_LIMIT_MAX` is enforced per seat. */
 const EMOTE_RATE_LIMIT_WINDOW_MS = 10_000;
@@ -168,6 +190,18 @@ function parseClientMessage(raw: string): ClientToServerMessage | null {
       if (!rawIds.every((id) => typeof id === "string" && id.length > 0)) return null;
       return { type: "tradeCards", cardIds: [rawIds[0]!, rawIds[1]!, rawIds[2]!] as [string, string, string] };
     }
+    if (t === "addBot") {
+      const difficulty = (data as { difficulty?: unknown }).difficulty;
+      if (typeof difficulty !== "string" || !BOT_DIFFICULTIES.has(difficulty as BotDifficulty)) {
+        return null;
+      }
+      return { type: "addBot", difficulty: difficulty as BotDifficulty };
+    }
+    if (t === "removeBot") {
+      const playerIndex = (data as { playerIndex?: unknown }).playerIndex;
+      if (typeof playerIndex !== "number" || !Number.isFinite(playerIndex)) return null;
+      return { type: "removeBot", playerIndex: Math.floor(playerIndex) };
+    }
     if (t === "resumeSeat") {
       const resumeToken = (data as { resumeToken?: unknown }).resumeToken;
       return typeof resumeToken === "string"
@@ -203,6 +237,17 @@ export default class Server implements Party.Server {
    * skip redundant unicasts when the seat's hand/mission hasn't changed.
    */
   private lastDossierDigest = new Map<number, string>();
+  /**
+   * Active alarm metadata. Alarms multiplex two kinds of wakeups —
+   * reconnect-grace expiry and bot turn ticks. Whichever has the earliest
+   * deadline owns the next storage alarm; on wake we re-evaluate.
+   */
+  private nextAlarmKind: "reconnect" | "bot" | null = null;
+  private nextAlarmDeadlineMs: number | null = null;
+  /** Per-bot deterministic RNG; survives reseats inside the same match. */
+  private botRng = new Map<number, () => number>();
+  /** Round-robin pointer into the bot callsign pool for new bots. */
+  private nextBotCallsignIdx = 0;
 
   constructor(readonly room: Party.Room) {}
 
@@ -277,20 +322,100 @@ export default class Server implements Party.Server {
     this.room.broadcast(JSON.stringify(msg));
   }
 
-  /** One alarm per room; earliest reconnect deadline schedules the next wake. */
-  private async scheduleReconnectAlarm() {
+  /**
+   * Computes the next wake from reconnect-grace expiries and pending bot
+   * ticks, stores the discriminator + deadline, and arms the storage alarm.
+   * Always called after any mutation that might shift either deadline.
+   */
+  private async scheduleNextAlarm() {
     if (!this.gameSession) {
+      this.nextAlarmKind = null;
+      this.nextAlarmDeadlineMs = null;
       await this.room.storage.deleteAlarm();
       return;
     }
-    const deadlines = this.gameSession.players
+    const reconnectDeadlines = this.gameSession.players
       .filter((p) => p.status === "disconnected" && p.reconnectDeadlineMs != null)
       .map((p) => p.reconnectDeadlineMs!);
-    if (deadlines.length === 0) {
+    const reconnectAt = reconnectDeadlines.length > 0 ? Math.min(...reconnectDeadlines) : null;
+
+    const botDeadline = this.computeNextBotDeadline();
+
+    let kind: "reconnect" | "bot" | null = null;
+    let at: number | null = null;
+    if (reconnectAt !== null && (botDeadline === null || reconnectAt <= botDeadline)) {
+      kind = "reconnect";
+      at = reconnectAt;
+    } else if (botDeadline !== null) {
+      kind = "bot";
+      at = botDeadline;
+    }
+    this.nextAlarmKind = kind;
+    this.nextAlarmDeadlineMs = at;
+    if (at === null) {
       await this.room.storage.deleteAlarm();
+    } else {
+      await this.room.storage.setAlarm(at);
+    }
+  }
+
+  /**
+   * Bot wake-up: when the active player is a bot we need to tick their turn
+   * after a small randomised delay. Returns the deadline (ms epoch) or null
+   * if there's no bot to schedule.
+   */
+  private computeNextBotDeadline(): number | null {
+    const s = this.gameSession;
+    if (!s) return null;
+    const activeIndex =
+      s.setup?.activePlayerIndex ??
+      s.playing?.activePlayerIndex ??
+      null;
+    if (activeIndex === null) return null;
+    const seat = s.players[activeIndex];
+    if (!seat?.isBot || seat.status !== "active") return null;
+    /** Random jitter so the bot doesn't feel snappy/uncanny. */
+    const jitter = Math.floor(BOT_TICK_MIN_MS + Math.random() * (BOT_TICK_MAX_MS - BOT_TICK_MIN_MS));
+    return Date.now() + jitter;
+  }
+
+  /** Retrieves or lazily creates the per-bot deterministic RNG. */
+  private rngForBot(playerIndex: number): () => number {
+    const cached = this.botRng.get(playerIndex);
+    if (cached) return cached;
+    const seed = (this.gameSession?.matchSeed ?? nonceSeed()) ^ ((playerIndex + 1) * 0x9e3779b1);
+    const r = mulberry32(seed >>> 0);
+    this.botRng.set(playerIndex, r);
+    return r;
+  }
+
+  /** Runs one tick of the bot policy and applies the resulting action. */
+  private async tickBotIfActive() {
+    const s = this.gameSession;
+    if (!s) return;
+    const activeIndex =
+      s.setup?.activePlayerIndex ??
+      s.playing?.activePlayerIndex ??
+      null;
+    if (activeIndex === null) return;
+    const seat = s.players[activeIndex];
+    if (!seat?.isBot || seat.status !== "active") return;
+    const rng = this.rngForBot(activeIndex);
+    const action = runBotTurnTick(s, activeIndex, rng);
+    if (!action) {
+      /** Defensive: no action ⇒ nothing to do this tick, don't reschedule. */
       return;
     }
-    await this.room.storage.setAlarm(Math.min(...deadlines));
+    const result = applyBotGameMessage(s, activeIndex, action);
+    if (!result.ok) {
+      console.warn("[risk] bot action rejected:", action.type, result.reason);
+      return;
+    }
+    this.gameSession = result.session;
+    this.bump();
+    this.broadcastSnapshot();
+    this.dispatchSeatDossiers();
+    await this.scheduleNextAlarm();
   }
 
   onConnect(conn: Party.Connection) {
@@ -336,31 +461,47 @@ export default class Server implements Party.Server {
     }
     this.bump();
     this.broadcastSnapshot();
-    await this.scheduleReconnectAlarm();
+    await this.scheduleNextAlarm();
   }
 
   async onAlarm() {
     if (!this.gameSession) return;
+    const kind = this.nextAlarmKind;
+    /** Always process any expired reconnect grace first, regardless of which
+     * kind set the alarm; bot ticks come second. */
     const now = Date.now();
     const expired = this.gameSession.players
       .filter((p) => p.status === "disconnected" && (p.reconnectDeadlineMs ?? 0) <= now)
       .sort((a, b) => a.playerIndex - b.playerIndex);
-    if (expired.length === 0) {
-      await this.scheduleReconnectAlarm();
+    if (expired.length > 0) {
+      let s = this.gameSession;
+      for (const p of expired) {
+        let next = markPlayerForfeitedAtPlayerIndex(s, p.playerIndex);
+        next = applyForfeitEffects(next, p.playerIndex);
+        s = next;
+        console.warn("[risk] reconnect grace expired; forfeited", p.playerIndex);
+      }
+      this.gameSession = s;
+      this.bump();
+      this.broadcastSnapshot();
+      this.dispatchSeatDossiers();
+    }
+    if (kind === "bot" && expired.length === 0) {
+      await this.tickBotIfActive();
       return;
     }
-    let s = this.gameSession;
-    for (const p of expired) {
-      let next = markPlayerForfeitedAtPlayerIndex(s, p.playerIndex);
-      next = applyForfeitEffects(next, p.playerIndex);
-      s = next;
-      console.warn("[risk] reconnect grace expired; forfeited", p.playerIndex);
+    /** Either we processed reconnects (and may now have a bot turn or another
+     * reconnect deadline) or the active player just became a bot. */
+    await this.scheduleNextAlarm();
+    /** If the alarm we just armed is a bot deadline that's already due (rare
+     * but possible after expensive reconnect handling), proactively tick. */
+    if (
+      this.nextAlarmKind === "bot" &&
+      this.nextAlarmDeadlineMs !== null &&
+      this.nextAlarmDeadlineMs <= Date.now() + 50
+    ) {
+      await this.tickBotIfActive();
     }
-    this.gameSession = s;
-    this.bump();
-    this.broadcastSnapshot();
-    this.dispatchSeatDossiers();
-    await this.scheduleReconnectAlarm();
   }
 
   onMessage(message: string, sender: Party.Connection) {
@@ -420,6 +561,68 @@ export default class Server implements Party.Server {
       return;
     }
 
+    if (parsed.type === "addBot") {
+      if (this.gameSession) return;
+      if (sender.id !== this.hostConnectionId) {
+        const rej: ServerToClientMessage = { type: "actionRejected", reason: "Only the host can add bots." };
+        sender.send(JSON.stringify(rej));
+        return;
+      }
+      if (this.lobby.size >= MAX_SEATS) {
+        const rej: ServerToClientMessage = { type: "actionRejected", reason: "Lobby is full." };
+        sender.send(JSON.stringify(rej));
+        return;
+      }
+      const usedColors = new Set<number>();
+      for (const row of this.lobby.values()) {
+        if (row.profileApplied) usedColors.add(row.colorIndex);
+      }
+      let color = 0;
+      for (let i = 0; i < 6; i++) {
+        if (!usedColors.has(i)) {
+          color = i;
+          break;
+        }
+      }
+      const callsign = BOT_CALLSIGN_POOL[this.nextBotCallsignIdx % BOT_CALLSIGN_POOL.length]!;
+      this.nextBotCallsignIdx += 1;
+      const botId = `bot:${crypto.randomUUID()}`;
+      this.lobby.set(botId, {
+        connectionId: botId,
+        connectedAt: Date.now(),
+        displayName: callsign,
+        colorIndex: color,
+        profileApplied: true,
+        isBot: true,
+        botDifficulty: parsed.difficulty,
+      });
+      this.bump();
+      this.broadcastSnapshot();
+      return;
+    }
+
+    if (parsed.type === "removeBot") {
+      if (this.gameSession) return;
+      if (sender.id !== this.hostConnectionId) {
+        const rej: ServerToClientMessage = { type: "actionRejected", reason: "Only the host can remove bots." };
+        sender.send(JSON.stringify(rej));
+        return;
+      }
+      /** Identify the bot by seat index (its connectionId is synthetic so it
+       *  can be safely re-derived from the sorted lobby ordering). */
+      const rows = this.sortedLobby();
+      const target = rows[parsed.playerIndex];
+      if (!target || !target.isBot) {
+        const rej: ServerToClientMessage = { type: "actionRejected", reason: "No bot at that seat." };
+        sender.send(JSON.stringify(rej));
+        return;
+      }
+      this.lobby.delete(target.connectionId);
+      this.bump();
+      this.broadcastSnapshot();
+      return;
+    }
+
     if (parsed.type === "setName" || parsed.type === "setLobbyProfile") {
       if (this.gameSession) return;
       const row = this.lobby.get(sender.id);
@@ -468,9 +671,11 @@ export default class Server implements Party.Server {
       this.lobby.clear();
       this.emoteLimiter.clear();
       this.lastDossierDigest.clear();
+      this.botRng.clear();
       this.bump();
       this.broadcastSnapshot();
       for (const p of this.gameSession.players) {
+        if (p.isBot) continue;
         if (!p.connectionId) continue;
         const conn = [...this.room.getConnections()].find((c) => c.id === p.connectionId);
         if (!conn) continue;
@@ -482,6 +687,7 @@ export default class Server implements Party.Server {
         conn.send(JSON.stringify(secret));
       }
       this.dispatchSeatDossiers(true);
+      void this.scheduleNextAlarm();
       return;
     }
 
@@ -498,6 +704,8 @@ export default class Server implements Party.Server {
       this.lobby.clear();
       this.emoteLimiter.clear();
       this.lastDossierDigest.clear();
+      this.botRng.clear();
+      this.nextBotCallsignIdx = 0;
       let connectedAt = Date.now();
       for (const c of this.room.getConnections()) {
         const nm = nameByConn.get(c.id) ?? "";
@@ -513,6 +721,7 @@ export default class Server implements Party.Server {
       this.syncHostFromLobby();
       this.bump();
       this.broadcastSnapshot();
+      void this.scheduleNextAlarm();
       return;
     }
 
@@ -535,7 +744,7 @@ export default class Server implements Party.Server {
       this.bump();
       this.broadcastSnapshot();
       this.dispatchSeatDossiers(true);
-      void this.scheduleReconnectAlarm();
+      void this.scheduleNextAlarm();
       return;
     }
 
@@ -550,6 +759,7 @@ export default class Server implements Party.Server {
     this.bump();
     this.broadcastSnapshot();
     this.dispatchSeatDossiers();
+    void this.scheduleNextAlarm();
   }
 }
 

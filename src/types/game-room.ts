@@ -2,6 +2,13 @@ export type GamePhase = "lobby" | "setupClaim" | "setupDeploy" | "playing" | "en
 
 export type PlayerStatus = "active" | "disconnected" | "forfeited" | "eliminated";
 
+/**
+ * AI opponent difficulty. Behaviour is implemented in `party/bot-policy.ts`
+ * and is deterministic given the bot's RNG (so a re-run with the same seed
+ * yields the same moves).
+ */
+export type BotDifficulty = "recruit" | "veteran" | "general";
+
 /** Authoritative player row: order in array is join order; playerIndex is stable seat. */
 export type PlayerPublic = {
   connectionId: string;
@@ -16,6 +23,10 @@ export type PlayerPublic = {
   eliminatedAt?: number;
   /** Server time (ms) when reconnect grace ends; only when status is disconnected. */
   reconnectDeadlineMs?: number;
+  /** True for AI-controlled seats; renders as a "BOT" pill in the roster. */
+  isBot?: boolean;
+  /** Difficulty band for bot seats; only meaningful when `isBot` is true. */
+  botDifficulty?: BotDifficulty;
 };
 
 /** ownerIndex -1 = unclaimed (during setup until the map is full). */
@@ -316,7 +327,17 @@ export type ClientToServerMessage =
    * subset of the sender's hand. Server validates set validity, adds the
    * appropriate bonus to `reinforcementsRemaining`, and discards the cards.
    */
-  | { type: "tradeCards"; cardIds: [string, string, string] };
+  | { type: "tradeCards"; cardIds: [string, string, string] }
+  /**
+   * Host only, lobby only. Inserts a new bot seat at the next available index
+   * with the requested difficulty. Server caps the lobby at 6 seats total.
+   */
+  | { type: "addBot"; difficulty: BotDifficulty }
+  /**
+   * Host only, lobby only. Removes the bot seat at `playerIndex`. Humans
+   * cannot be removed via this message — they leave by disconnecting.
+   */
+  | { type: "removeBot"; playerIndex: number };
 
 export type ServerToClientMessage =
   | { type: "snapshot"; snapshot: RoomSnapshot }

@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { Edit3, Loader2, Shield, Users } from "lucide-react";
+import { Bot, Edit3, Loader2, Shield, Users, X } from "lucide-react";
 import { PLAYER_TERRITORY_FILLS } from "@/lib/player-colors";
 import { initials } from "@/lib/room-header-copy";
 import type { RoomSnapshot } from "@/types/game-room";
@@ -12,9 +12,13 @@ type Props = {
   myConnectionId: string | null;
   status: "connecting" | "open" | "closed" | "error";
   onEditSeat: () => void;
+  /** True when the local seat is the host. Enables the per-bot remove button. */
+  isHost?: boolean;
+  /** Host action: removes the bot at `playerIndex`. No-op for non-hosts. */
+  onRemoveBot?: (playerIndex: number) => void;
 };
 
-export function LobbyRoster({ snapshot, myConnectionId, status, onEditSeat }: Props) {
+export function LobbyRoster({ snapshot, myConnectionId, status, onEditSeat, isHost = false, onRemoveBot }: Props) {
   return (
     <motion.section
       initial={{ opacity: 0, y: 10 }}
@@ -65,6 +69,7 @@ export function LobbyRoster({ snapshot, myConnectionId, status, onEditSeat }: Pr
           snapshot.players.map((p) => {
             const isYou = myConnectionId !== null && p.connectionId === myConnectionId;
             const isHostPlayer = snapshot.hostConnectionId === p.connectionId;
+            const isBotRow = Boolean(p.isBot);
             const label = p.displayName.length > 0 ? p.displayName : isYou ? "Set your callsign" : "Recruit";
             const accent = PLAYER_ACCENT[p.colorIndex % PLAYER_ACCENT.length];
             const badge = p.displayName.length > 0 ? p.displayName : isYou ? "?" : "R";
@@ -88,7 +93,11 @@ export function LobbyRoster({ snapshot, myConnectionId, status, onEditSeat }: Pr
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-medium text-[color:var(--ink-strong)]">{label}</p>
                   <p className="mt-0.5 font-mono text-[10px] tracking-wide text-[color:var(--ink-faint)]">
-                    {isYou ? "You · this browser" : "Connected"}
+                    {isBotRow
+                      ? `Bot · ${p.botDifficulty ?? "recruit"}`
+                      : isYou
+                        ? "You · this browser"
+                        : "Connected"}
                   </p>
                 </div>
                 <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5 sm:flex-col sm:items-end">
@@ -112,6 +121,12 @@ export function LobbyRoster({ snapshot, myConnectionId, status, onEditSeat }: Pr
                         You
                       </span>
                     )}
+                    {isBotRow && (
+                      <span className="inline-flex items-center gap-1 rounded-md border border-[color:var(--ink-faint)]/45 bg-[color:var(--parchment-inset)]/80 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[color:var(--ink-faint)]">
+                        <Bot className="h-3 w-3" aria-hidden />
+                        Bot
+                      </span>
+                    )}
                   </div>
                   {isYou && (
                     <button
@@ -121,6 +136,17 @@ export function LobbyRoster({ snapshot, myConnectionId, status, onEditSeat }: Pr
                     >
                       <Edit3 className="h-3 w-3" aria-hidden />
                       {ready ? "Edit" : "Set up"}
+                    </button>
+                  )}
+                  {isHost && isBotRow && onRemoveBot && (
+                    <button
+                      type="button"
+                      onClick={() => onRemoveBot(p.playerIndex)}
+                      aria-label={`Remove bot ${label}`}
+                      className="inline-flex items-center gap-1 rounded-md border border-[color:var(--wax-red)]/40 bg-[color:var(--wax-red)]/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[color:var(--wax-red)] transition hover:bg-[color:var(--wax-red)]/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--wax-gold)]"
+                    >
+                      <X className="h-3 w-3" aria-hidden />
+                      Remove
                     </button>
                   )}
                 </div>

@@ -10,6 +10,7 @@ import {
 import {
   DEFAULT_GAME_LOBBY_SETTINGS,
   lobbySettingsToGameRules,
+  type BotDifficulty,
   type Card,
   type ClientToServerMessage,
   type GamePhase,
@@ -45,6 +46,12 @@ export type LobbyRow = {
   /** Committed tactical color 0–5 after profileApplied. */
   colorIndex: number;
   profileApplied: boolean;
+  /**
+   * Bot seats have a synthetic connectionId (`bot:<uuid>`) and skip the
+   * profileApplied gate; humans always start with `isBot: false`.
+   */
+  isBot?: boolean;
+  botDifficulty?: BotDifficulty;
 };
 
 export type InternalPlayer = {
@@ -55,9 +62,12 @@ export type InternalPlayer = {
   connectedAt: number;
   status: PlayerStatus;
   eliminatedAt?: number;
-  /** Secret to reclaim seat after disconnect; cleared on forfeit. */
+  /** Secret to reclaim seat after disconnect; cleared on forfeit. Empty for bots. */
   resumeToken: string;
   reconnectDeadlineMs?: number;
+  /** True for AI-controlled seats; never set on resume / setLobbyProfile. */
+  isBot?: boolean;
+  botDifficulty?: BotDifficulty;
 };
 
 export type GameSession = {
@@ -589,7 +599,7 @@ export function tryStartGame(
   if (sorted[0].connectionId !== hostConnectionId) {
     return { ok: false, reason: "Only the host can start." };
   }
-  if (!sorted.every((p) => p.profileApplied)) {
+  if (!sorted.every((p) => p.profileApplied || p.isBot)) {
     return { ok: false, reason: "All players must confirm callsign and color." };
   }
   const players: InternalPlayer[] = sorted.map((p, i) => ({
@@ -599,7 +609,8 @@ export function tryStartGame(
     displayName: p.displayName || "Recruit",
     connectedAt: p.connectedAt,
     status: "active",
-    resumeToken: crypto.randomUUID(),
+    resumeToken: p.isBot ? "" : crypto.randomUUID(),
+    ...(p.isBot ? { isBot: true, botDifficulty: p.botDifficulty ?? "recruit" } : {}),
   }));
 
   const gameRules = lobbySettingsToGameRules(lobbySettings);
@@ -649,6 +660,43 @@ export function tryStartGame(
 
 function activeConnection(session: GameSession, senderId: string): InternalPlayer | undefined {
   return session.players.find((p) => p.connectionId === senderId && p.status === "active");
+}
+
+/**
+ * Resolves who is taking the action. `kind: "conn"` matches by socket id
+ * (humans); `kind: "bot"` looks up a bot seat by its stable `playerIndex`
+ * and bypasses the connectionId check entirely. Returns the active seat
+ * or `undefined` if no eligible match.
+ */
+export type Actor =
+  | { kind: "conn"; connectionId: string }
+  | { kind: "bot"; playerIndex: number };
+
+export function resolveActor(session: GameSession, actor: Actor): InternalPlayer | undefined {
+  if (actor.kind === "conn") return activeConnection(session, actor.connectionId);
+  const seat = session.players[actor.playerIndex];
+  if (!seat || seat.status !== "active" || !seat.isBot) return undefined;
+  return seat;
+}
+
+/**
+ * Bot-side dispatch that mirrors `applyGameMessage` but identifies the
+ * actor by stable `playerIndex` instead of `connectionId`. The engine
+ * reducers already only consume the actor's `playerIndex` via
+ * `activeConnection`, so we synthesise a sender id using the seat's
+ * stored connection ("bot:<uuid>") and delegate. Returns the same shape
+ * as `applyGameMessage`.
+ */
+export function applyBotGameMessage(
+  session: GameSession,
+  playerIndex: number,
+  msg: ClientToServerMessage
+): { ok: true; session: GameSession } | { ok: false; reason: string } {
+  const seat = session.players[playerIndex];
+  if (!seat || !seat.isBot || seat.status !== "active") {
+    return { ok: false, reason: "Not a bot seat." };
+  }
+  return applyGameMessage(session, seat.connectionId, msg);
 }
 
 /** Next seat with deploy budget after `fromIndex` (wraps; may return same player if only they have armies left). */
@@ -1618,6 +1666,9 @@ export function sessionToSnapshot(session: GameSession, revision: number): RoomS
       ...(p.eliminatedAt !== undefined ? { eliminatedAt: p.eliminatedAt } : {}),
       ...(p.status === "disconnected" && p.reconnectDeadlineMs !== undefined
         ? { reconnectDeadlineMs: p.reconnectDeadlineMs }
+        : {}),
+      ...(p.isBot
+        ? { isBot: true, ...(p.botDifficulty ? { botDifficulty: p.botDifficulty } : {}) }
         : {}),
     })),
     territoryState: session.territoryState,

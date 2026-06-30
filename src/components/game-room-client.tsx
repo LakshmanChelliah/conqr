@@ -56,6 +56,8 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
     sendEmote,
     dossier,
     sendTradeCards,
+    sendAddBot,
+    sendRemoveBot,
   } = useGameSocket({ host, roomId });
 
   const prefersReducedMotion = useReducedMotion();
@@ -383,6 +385,8 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
               }
               sendLobbyGameSettings={sendLobbyGameSettings}
               queueLobbyNumericSettings={queueLobbyNumericSettings}
+              onAddBot={sendAddBot}
+              onRemoveBot={sendRemoveBot}
             />
 
             <LobbySetupModal

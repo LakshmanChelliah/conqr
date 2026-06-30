@@ -1,6 +1,7 @@
 "use client";
 
-import type { GameLobbySettings, RoomSnapshot } from "@/types/game-room";
+import type { BotDifficulty, GameLobbySettings, RoomSnapshot } from "@/types/game-room";
+import { BotPanel } from "./bot-panel";
 import { HostLaunchPanel } from "./host-launch-panel";
 import { HostSettingsPanel } from "./host-settings-panel";
 import { LobbyRoster } from "./lobby-roster";
@@ -25,6 +26,10 @@ type Props = {
   ) => void;
   sendLobbyGameSettings: (partial: Partial<GameLobbySettings>) => void;
   queueLobbyNumericSettings: (partial: Partial<GameLobbySettings>) => void;
+  /** Host-only: add a bot at the requested difficulty. */
+  onAddBot?: (difficulty: BotDifficulty) => void;
+  /** Host-only: remove the bot at the supplied seat index. */
+  onRemoveBot?: (playerIndex: number) => void;
 };
 
 /**
@@ -49,6 +54,8 @@ export function LobbyView({
   onSetSettingsDraft,
   sendLobbyGameSettings,
   queueLobbyNumericSettings,
+  onAddBot,
+  onRemoveBot,
 }: Props) {
   const playerCount = snapshot.players.length;
   const showLaunch = isHost && playerCount >= 2;
@@ -67,6 +74,8 @@ export function LobbyView({
         myConnectionId={myConnectionId}
         status={status}
         onEditSeat={onEditSeat}
+        isHost={isHost}
+        onRemoveBot={onRemoveBot}
       />
       <HostSettingsPanel
         settings={settings}
@@ -78,6 +87,13 @@ export function LobbyView({
         sendLobbyGameSettings={sendLobbyGameSettings}
         queueLobbyNumericSettings={queueLobbyNumericSettings}
       />
+      {isHost && (
+        <BotPanel
+          playerCount={playerCount}
+          isConnectionOpen={status === "open"}
+          onAddBot={(d) => onAddBot?.(d)}
+        />
+      )}
       {showLaunch && (
         <HostLaunchPanel
           players={snapshot.players}

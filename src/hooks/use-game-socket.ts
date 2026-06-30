@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import PartySocket from "partysocket";
 import {
+  type BotDifficulty,
   type EmoteId,
   type GameLobbySettings,
   type RoomSnapshot,
@@ -58,6 +59,10 @@ export type UseGameSocket = {
   dossier: SeatDossier | null;
   /** Trade a 3-card set from the local hand; server validates the set. */
   sendTradeCards: (cardIds: [string, string, string]) => void;
+  /** Host-only: add a bot seat at the requested difficulty (lobby only). */
+  sendAddBot: (difficulty: BotDifficulty) => void;
+  /** Host-only: remove the bot at `playerIndex` (lobby only). */
+  sendRemoveBot: (playerIndex: number) => void;
 };
 
 /**
@@ -157,6 +162,18 @@ export function useGameSocket({
     const socket = socketRef.current;
     if (!socket || socket.readyState !== WebSocket.OPEN) return;
     socket.send(JSON.stringify({ type: "tradeCards", cardIds }));
+  }, []);
+
+  const sendAddBot = useCallback((difficulty: BotDifficulty) => {
+    const socket = socketRef.current;
+    if (!socket || socket.readyState !== WebSocket.OPEN) return;
+    socket.send(JSON.stringify({ type: "addBot", difficulty }));
+  }, []);
+
+  const sendRemoveBot = useCallback((playerIndex: number) => {
+    const socket = socketRef.current;
+    if (!socket || socket.readyState !== WebSocket.OPEN) return;
+    socket.send(JSON.stringify({ type: "removeBot", playerIndex }));
   }, []);
 
   // Cancel any pending settings debounce as soon as we leave lobby; otherwise
@@ -324,5 +341,7 @@ export function useGameSocket({
     sendEmote,
     dossier,
     sendTradeCards,
+    sendAddBot,
+    sendRemoveBot,
   };
 }
