@@ -136,6 +136,13 @@ function buildPlaying(
     /** Fresh dice cursor per fixture so retried tests see independent rolls. */
     matchSeed: Math.floor(Math.random() * 0xffffffff) >>> 0,
     diceCursor: Math.floor(Math.random() * 0xffffffff) >>> 0,
+    matchStats: {
+      capturesByPlayer: Array(players).fill(0),
+      battlesByPlayer: Array(players).fill(0),
+      attackerLossesByPlayer: Array(players).fill(0),
+      defenderLossesByPlayer: Array(players).fill(0),
+      cardsTradedByPlayer: Array(players).fill(0),
+    },
     ...(rules.cardsEnabled
       ? {
           deck: [],
@@ -582,6 +589,8 @@ describe("tryTradeCards", () => {
     expect(r.session.setsTradedCount).toBe(1);
     expect(r.session.hands?.[0].length).toBe(0);
     expect(r.session.discard?.length).toBe(3);
+    /** matchStats: cardsTradedByPlayer bumps for the trading seat only. */
+    expect(r.session.matchStats.cardsTradedByPlayer).toEqual([1, 0]);
   });
 
   it("adds the classic +2 to an owned territory pictured on a traded card", () => {

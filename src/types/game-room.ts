@@ -228,6 +228,41 @@ export type SeatDossier = {
   mission?: Mission;
 };
 
+/**
+ * Accumulated per-match counters. Index aligns with `players` in the
+ * snapshot. Updated by the engine after every relevant action and surfaced on
+ * the snapshot so the post-match debrief (and the live HUD if we want it
+ * there later) can render without round-tripping.
+ *
+ * `dice-luck` is left for the client to derive from these counters:
+ * `(defenderLossesInflicted - attackerLossesSuffered) / battles` is a fine
+ * coarse signal without baking probability tables into the engine.
+ */
+export type MatchStats = {
+  /** Territories captured this match, counted on the move that took ownership. */
+  capturesByPlayer: number[];
+  /** Battles (one engine combat round) the seat fought, on either side. */
+  battlesByPlayer: number[];
+  /** Total attacker losses suffered by this seat in offensive combats. */
+  attackerLossesByPlayer: number[];
+  /** Total defender losses inflicted on this seat when defending. */
+  defenderLossesByPlayer: number[];
+  /** Number of completed card-set trades by this seat. */
+  cardsTradedByPlayer: number[];
+  /**
+   * Largest single combat by combined losses. Tracks the headline scrap so
+   * the debrief can spotlight "Biggest battle: Egypt vs East Africa, 14
+   * armies down".
+   */
+  biggestBattle?: {
+    attackerIndex: number;
+    defenderIndex: number;
+    fromTerritoryId: string;
+    toTerritoryId: string;
+    combinedLosses: number;
+  };
+};
+
 export type RoomSnapshot = {
   roomId: string;
   revision: number;
@@ -286,6 +321,8 @@ export type RoomSnapshot = {
    * match's lobby settings.
    */
   matchSeedSource?: string;
+  /** Accumulated match counters (battles, captures, cards, biggest battle). */
+  matchStats?: MatchStats;
 };
 
 /**

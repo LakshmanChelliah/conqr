@@ -17,6 +17,7 @@ import {
   type GameLobbySettings,
   type GameRules,
   type LastCombat,
+  type MatchStats,
   type Mission,
   type PendingCapture,
   type PlayerStatus,
@@ -128,9 +129,76 @@ export type GameSession = {
    * share rolls.
    */
   diceCursor: number;
+  /** Running per-match counters (captures, battles, losses, trades, biggest battle). */
+  matchStats: MatchStats;
   lastCombat: LastCombat | null;
   winnerIndex: number | null;
 };
+
+/** Fresh zero-filled stats for a brand-new match with `playerCount` seats. */
+function emptyMatchStats(playerCount: number): MatchStats {
+  const zeros = () => Array.from({ length: playerCount }, () => 0);
+  return {
+    capturesByPlayer: zeros(),
+    battlesByPlayer: zeros(),
+    attackerLossesByPlayer: zeros(),
+    defenderLossesByPlayer: zeros(),
+    cardsTradedByPlayer: zeros(),
+  };
+}
+
+/** Helper: bump an array index immutably. */
+function bumpAt(arr: number[], i: number, delta = 1): number[] {
+  if (i < 0 || i >= arr.length) return arr;
+  const next = [...arr];
+  next[i] = (next[i] ?? 0) + delta;
+  return next;
+}
+
+/**
+ * Folds a single combat round's outcome into match stats. Updates losses on
+ * both sides, increments the battles counter for each participant, tracks the
+ * biggest battle by combined losses, and (when captured) bumps the attacker's
+ * captures counter. Pure: returns a new stats object.
+ */
+function recordCombatInStats(
+  stats: MatchStats,
+  lc: LastCombat,
+  attackerIdx: number,
+  defenderIdx: number | undefined
+): MatchStats {
+  const atkLoss = lc.attackerLoss ?? 0;
+  const defLoss = lc.defenderLoss ?? 0;
+  let next: MatchStats = {
+    ...stats,
+    battlesByPlayer: bumpAt(stats.battlesByPlayer, attackerIdx),
+    attackerLossesByPlayer: bumpAt(stats.attackerLossesByPlayer, attackerIdx, atkLoss),
+  };
+  if (defenderIdx !== undefined && defenderIdx >= 0) {
+    next = {
+      ...next,
+      battlesByPlayer: bumpAt(next.battlesByPlayer, defenderIdx),
+      defenderLossesByPlayer: bumpAt(next.defenderLossesByPlayer, defenderIdx, defLoss),
+    };
+  }
+  if (lc.captured) {
+    next = { ...next, capturesByPlayer: bumpAt(next.capturesByPlayer, attackerIdx) };
+  }
+  const combined = atkLoss + defLoss;
+  if (combined > 0 && (!next.biggestBattle || combined > next.biggestBattle.combinedLosses)) {
+    next = {
+      ...next,
+      biggestBattle: {
+        attackerIndex: attackerIdx,
+        defenderIndex: defenderIdx ?? -1,
+        fromTerritoryId: lc.fromTerritoryId,
+        toTerritoryId: lc.toTerritoryId,
+        combinedLosses: combined,
+      },
+    };
+  }
+  return next;
+}
 
 /** Valid player counts at startGame; the actual per-player army budget lives in `gameRules.startingArmiesPerPlayer`. */
 export const SUPPORTED_PLAYER_COUNTS: ReadonlySet<number> = new Set([2, 3, 4, 5, 6]);
@@ -697,6 +765,7 @@ export function tryStartGame(
     /** Dice cursor starts at matchSeed; cards/missions/bots each derive their
      *  own stream so consuming dice here doesn't shift those decisions. */
     diceCursor: matchSeed,
+    matchStats: emptyMatchStats(n),
     ...(deck ? { deck } : {}),
     ...(discard ? { discard } : {}),
     ...(hands ? { hands } : {}),
@@ -1074,6 +1143,10 @@ export function tryTradeCards(
       hands: newHands,
       discard: newDiscard,
       setsTradedCount: setsTraded + 1,
+      matchStats: {
+        ...session.matchStats,
+        cardsTradedByPlayer: bumpAt(session.matchStats.cardsTradedByPlayer, actor.playerIndex),
+      },
       territoryState: newTerritoryState,
       playing: nextPlaying,
       lastCombat: null,
@@ -1340,6 +1413,12 @@ export function tryAttack(
     diceCursor: round.cursor,
     territoryState: round.territoryState,
     lastCombat: round.lastCombat,
+    matchStats: recordCombatInStats(
+      session.matchStats,
+      round.lastCombat,
+      actor.playerIndex,
+      defIdx
+    ),
     playing: round.pendingCapture
       ? { ...session.playing, pendingCapture: round.pendingCapture }
       : session.playing,
@@ -1402,6 +1481,12 @@ export function tryTurboAttack(
       diceCursor: round.cursor,
       territoryState: round.territoryState,
       lastCombat: { ...round.lastCombat, fromTurbo: true },
+      matchStats: recordCombatInStats(
+        current.matchStats,
+        round.lastCombat,
+        actor.playerIndex,
+        defIdx
+      ),
       playing: round.pendingCapture
         ? { ...current.playing!, pendingCapture: round.pendingCapture }
         : current.playing,
@@ -1742,6 +1827,7 @@ export function sessionToSnapshot(session: GameSession, revision: number): RoomS
     ...(session.gameRules.matchSeedSource
       ? { matchSeedSource: session.gameRules.matchSeedSource }
       : {}),
+    matchStats: session.matchStats,
   };
 }
 

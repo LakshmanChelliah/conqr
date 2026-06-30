@@ -4,6 +4,7 @@ import { CheckCircle2, CircleSlash, Copy, Dices, Repeat, Trophy } from "lucide-r
 import { useCallback, useState } from "react";
 import ConfettiExplosion from "react-confetti-explosion";
 import { copyTextToClipboard } from "@/lib/copy-to-clipboard";
+import { PostMatchDebrief } from "@/components/post-match-debrief";
 import type { RoomSnapshot } from "@/types/game-room";
 
 type Props = {
@@ -123,6 +124,8 @@ export function GameOverModal({
           {(!snapshot.standings || snapshot.standings.length === 0) && (
             <p className="mt-4 text-base text-[color:var(--ink-mist)] md:text-sm">No standings available.</p>
           )}
+
+          <PostMatchDebrief snapshot={snapshot} />
 
           {seedString && (
             <div className="mt-5 flex items-center justify-between gap-3 rounded-xl border border-[color:var(--paper-stroke)] bg-[color:var(--parchment-inset)]/60 px-4 py-3">

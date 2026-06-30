@@ -154,6 +154,13 @@ function buildPlayingBots(
     /** Fresh dice cursor per fixture so retried tests see independent rolls. */
     matchSeed: Math.floor(Math.random() * 0xffffffff) >>> 0,
     diceCursor: Math.floor(Math.random() * 0xffffffff) >>> 0,
+    matchStats: {
+      capturesByPlayer: Array(bots.length).fill(0),
+      battlesByPlayer: Array(bots.length).fill(0),
+      attackerLossesByPlayer: Array(bots.length).fill(0),
+      defenderLossesByPlayer: Array(bots.length).fill(0),
+      cardsTradedByPlayer: Array(bots.length).fill(0),
+    },
     ...(rules.cardsEnabled
       ? {
           deck: [] as Card[],

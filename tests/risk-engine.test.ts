@@ -142,6 +142,13 @@ function buildPlaying(
     /** Fresh dice cursor per fixture so retried tests see independent rolls. */
     matchSeed: Math.floor(Math.random() * 0xffffffff) >>> 0,
     diceCursor: Math.floor(Math.random() * 0xffffffff) >>> 0,
+    matchStats: {
+      capturesByPlayer: Array(players).fill(0),
+      battlesByPlayer: Array(players).fill(0),
+      attackerLossesByPlayer: Array(players).fill(0),
+      defenderLossesByPlayer: Array(players).fill(0),
+      cardsTradedByPlayer: Array(players).fill(0),
+    },
   };
   return session;
 }
@@ -756,5 +763,73 @@ describe("applyGameMessage dispatch", () => {
     const s = buildPlaying(2, {});
     const r = applyGameMessage(s, HOST_CONN, { type: "startGame" });
     expect(r.ok).toBe(false);
+  });
+});
+
+describe("matchStats — combat accumulation", () => {
+  it("tryStartGame initialises zero-filled per-seat counters", () => {
+    const s = startSession(3);
+    expect(s.matchStats.capturesByPlayer).toEqual([0, 0, 0]);
+    expect(s.matchStats.battlesByPlayer).toEqual([0, 0, 0]);
+    expect(s.matchStats.attackerLossesByPlayer).toEqual([0, 0, 0]);
+    expect(s.matchStats.defenderLossesByPlayer).toEqual([0, 0, 0]);
+    expect(s.matchStats.cardsTradedByPlayer).toEqual([0, 0, 0]);
+    expect(s.matchStats.biggestBattle).toBeUndefined();
+  });
+
+  it("tryAttack against an enemy bumps battles + losses on both sides", () => {
+    /** Big stacks both sides → one round always pairs 2 dice and loses exactly 2 armies total. */
+    const s = buildPlaying(2, {
+      ural: { ownerIndex: 0, armies: 10 },
+      siberia: { ownerIndex: 1, armies: 10 },
+    });
+    const r = tryAttack(s, HOST_CONN, "ural", "siberia");
+    if (!r.ok) throw new Error(r.reason);
+    const lc = r.session.lastCombat!;
+    const atk = lc.attackerLoss ?? 0;
+    const def = lc.defenderLoss ?? 0;
+    expect(r.session.matchStats.battlesByPlayer).toEqual([1, 1]);
+    expect(r.session.matchStats.attackerLossesByPlayer[0]).toBe(atk);
+    expect(r.session.matchStats.defenderLossesByPlayer[1]).toBe(def);
+    expect(r.session.matchStats.capturesByPlayer).toEqual([0, 0]);
+    /** biggestBattle is set whenever any dice were lost. */
+    if (atk + def > 0) {
+      expect(r.session.matchStats.biggestBattle?.attackerIndex).toBe(0);
+      expect(r.session.matchStats.biggestBattle?.defenderIndex).toBe(1);
+      expect(r.session.matchStats.biggestBattle?.combinedLosses).toBe(atk + def);
+    }
+  });
+
+  it("tryAttack on a successful capture bumps captures on the attacker", () => {
+    /** Mass attacker vs single defender; iterate over flake risk. */
+    let captured = false;
+    for (let attempt = 0; attempt < 40 && !captured; attempt++) {
+      const s = buildPlaying(2, {
+        ural: { ownerIndex: 0, armies: 80 },
+        siberia: { ownerIndex: 1, armies: 1 },
+        madagascar: { ownerIndex: 1, armies: 1 },
+      });
+      const r = tryAttack(s, HOST_CONN, "ural", "siberia");
+      if (!r.ok) continue;
+      if (r.session.lastCombat?.captured) {
+        captured = true;
+        expect(r.session.matchStats.capturesByPlayer[0]).toBe(1);
+        expect(r.session.matchStats.capturesByPlayer[1]).toBe(0);
+      }
+    }
+    expect(captured).toBe(true);
+  });
+
+  it("tryTurboAttack accumulates battles across multiple rounds", () => {
+    /** Force ≥2 rounds with 10 vs 10. */
+    const s = buildPlaying(2, {
+      ural: { ownerIndex: 0, armies: 25 },
+      siberia: { ownerIndex: 1, armies: 25 },
+    });
+    const r = tryTurboAttack(s, HOST_CONN, "ural", "siberia");
+    if (!r.ok) throw new Error(r.reason);
+    /** Each round bumps both seats' battles by 1; expect ≥ 2 rounds before turbo stops. */
+    expect(r.session.matchStats.battlesByPlayer[0]).toBeGreaterThanOrEqual(2);
+    expect(r.session.matchStats.battlesByPlayer[0]).toBe(r.session.matchStats.battlesByPlayer[1]);
   });
 });
