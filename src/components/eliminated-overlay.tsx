@@ -11,25 +11,28 @@ export function EliminatedOverlay({ open, onSpectate }: Props) {
   if (!open) return null;
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[color:var(--ink-strong)]/55 p-4 backdrop-blur-md"
       role="dialog"
       aria-modal="true"
       aria-labelledby="eliminated-title"
     >
-      <div className="w-full max-w-md rounded-2xl border border-rose-500/35 bg-slate-950/95 p-6 shadow-[0_0_40px_-10px_rgba(251,113,133,0.35)]">
-        <p id="eliminated-title" className="text-xl font-semibold text-rose-100 md:text-lg">
+      <div className="parchment-surface-strong w-full max-w-md rounded-2xl p-6">
+        <p
+          id="eliminated-title"
+          className="display-serif text-xl font-semibold text-[color:var(--wax-red)] md:text-lg"
+        >
           Territory lost. You are eliminated
         </p>
-        <p className="mt-3 text-base leading-relaxed text-slate-400 md:text-sm">
+        <p className="mt-3 text-base leading-relaxed text-[color:var(--ink-faint)] md:text-sm">
           You no longer control any regions. Your map actions are locked, but you can keep watching the remaining
           commanders until the match concludes.
         </p>
         <button
           type="button"
           onClick={onSpectate}
-          className="mt-6 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-slate-600/50 bg-slate-900/80 px-5 text-base font-semibold text-slate-100 transition hover:bg-slate-800/90 md:min-h-11 md:text-sm"
+          className="mt-6 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-[color:var(--paper-stroke)] bg-[color:var(--parchment-inset)] px-5 text-base font-semibold text-[color:var(--ink-strong)] transition hover:bg-[color:var(--parchment-deep)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--wax-gold)] md:min-h-11 md:text-sm"
         >
-          <Eye className="h-5 w-5 shrink-0 text-cyan-400 md:h-4 md:w-4" aria-hidden />
+          <Eye className="h-5 w-5 shrink-0 text-[color:var(--wax-red)] md:h-4 md:w-4" aria-hidden />
           Spectate
         </button>
       </div>

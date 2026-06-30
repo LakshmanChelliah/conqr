@@ -16,15 +16,16 @@ export function ActionHintToast({ message, variant = "warning", fullWidth = fals
   if (!message) return null;
   const palette =
     variant === "info"
-      ? "border-cyan-500/35 bg-cyan-950/55 text-cyan-100 shadow-cyan-950/20"
-      : "border-amber-500/35 bg-amber-950/55 text-amber-100 shadow-amber-950/20";
-  const icon = variant === "info" ? null : (
-    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" aria-hidden />
-  );
+      ? "border-[#1f3a8a]/45 bg-[#1f3a8a]/12 text-[#142457]"
+      : "border-[color:var(--wax-gold)]/55 bg-[color:var(--wax-gold)]/15 text-[color:var(--ink-strong)]";
+  const icon =
+    variant === "info" ? null : (
+      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[color:var(--wax-gold)]" aria-hidden />
+    );
   return (
     <div
       role="status"
-      className={`flex items-start gap-2 rounded-xl border px-4 py-3 text-sm shadow-lg backdrop-blur-sm md:text-sm ${palette} ${
+      className={`flex items-start gap-2 rounded-xl border px-4 py-3 text-sm shadow-md md:text-sm ${palette} ${
         fullWidth ? "w-full" : ""
       }`}
     >

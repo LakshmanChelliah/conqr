@@ -1,16 +1,25 @@
-/** Shared lobby card chrome (dashboard widgets). */
-export const LOBBY_WIDGET =
-  "min-w-0 rounded-2xl border border-white/10 bg-slate-900/50 p-5 shadow-lg shadow-black/15 backdrop-blur-md md:p-6";
+/** Shared lobby card chrome (dashboard widgets). Uses the parchment surface
+ *  helper from `globals.css`; the `command` theme keeps its slate look through
+ *  a small data-theme override at the body level. */
+export const LOBBY_WIDGET = "parchment-surface min-w-0 rounded-2xl p-5 md:p-6";
 
 export const LOBBY_WIDGET_SESSION =
-  "relative min-w-0 overflow-hidden rounded-2xl border border-cyan-500/15 bg-gradient-to-br from-slate-900/95 via-slate-950/98 to-slate-900/90 p-6 shadow-[0_0_56px_-22px_rgba(34,211,238,0.22)] backdrop-blur-md md:p-8";
+  "parchment-surface-strong relative min-w-0 overflow-hidden rounded-2xl p-6 md:p-8";
 
-/** Six seats: matches `PLAYER_TERRITORY_FILLS` / hue-wheel order in `player-colors.ts`. */
+/** Six seats: matches `PLAYER_TERRITORY_FILLS` / hue-wheel order in `player-colors.ts`.
+ *  Parchment seat accents use sealing-wax tones so the roster reads at a glance
+ *  while staying easy on the eyes against cream paper. */
 export const PLAYER_ACCENT = [
-  "border-red-500/35 bg-red-500/5 text-red-100 shadow-[inset_0_0_0_1px_rgba(239,68,68,0.12)]",
-  "border-amber-500/35 bg-amber-500/5 text-amber-100 shadow-[inset_0_0_0_1px_rgba(234,179,8,0.12)]",
-  "border-emerald-500/35 bg-emerald-500/5 text-emerald-100 shadow-[inset_0_0_0_1px_rgba(34,197,94,0.12)]",
-  "border-violet-500/35 bg-violet-500/5 text-violet-100 shadow-[inset_0_0_0_1px_rgba(139,92,246,0.12)]",
-  "border-blue-500/35 bg-blue-500/5 text-blue-100 shadow-[inset_0_0_0_1px_rgba(59,130,246,0.12)]",
-  "border-fuchsia-500/35 bg-fuchsia-500/5 text-fuchsia-100 shadow-[inset_0_0_0_1px_rgba(217,70,239,0.12)]",
+  // Sealing wax (crimson)
+  "border-[#9b1c1c]/55 bg-[#9b1c1c]/12 text-[#5e0d0d] shadow-[inset_0_0_0_1px_rgba(155,28,28,0.18)]",
+  // Royal indigo
+  "border-[#1f3a8a]/55 bg-[#1f3a8a]/12 text-[#142457] shadow-[inset_0_0_0_1px_rgba(31,58,138,0.18)]",
+  // Evergreen
+  "border-[#1b5f3a]/55 bg-[#1b5f3a]/12 text-[#0f3a23] shadow-[inset_0_0_0_1px_rgba(27,95,58,0.18)]",
+  // Ochre
+  "border-[#a8721a]/55 bg-[#a8721a]/12 text-[#5b3d0c] shadow-[inset_0_0_0_1px_rgba(168,114,26,0.18)]",
+  // Plum
+  "border-[#5c2b66]/55 bg-[#5c2b66]/12 text-[#3b1942] shadow-[inset_0_0_0_1px_rgba(92,43,102,0.18)]",
+  // Slate ink
+  "border-[#34495e]/55 bg-[#34495e]/12 text-[#1c2733] shadow-[inset_0_0_0_1px_rgba(52,73,94,0.18)]",
 ];

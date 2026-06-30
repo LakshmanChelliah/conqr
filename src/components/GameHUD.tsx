@@ -71,7 +71,9 @@ export function GameHUD({
     myPlayerIndex !== null &&
     typeof activeIdx === "number" &&
     activeIdx === myPlayerIndex;
-  const highlight = isMyTurn ? "text-emerald-400" : "text-slate-400";
+  const highlight = isMyTurn
+    ? "text-[color:var(--wax-emerald)]"
+    : "text-[color:var(--ink-faint)]";
   const deployLeftSetup =
     (phase === "setupClaim" || phase === "setupDeploy") && setup && typeof activeIdx === "number"
       ? setup.deployRemaining[activeIdx]
@@ -82,7 +84,7 @@ export function GameHUD({
       className={
         embedded
           ? "flex flex-col gap-3"
-          : "flex flex-col gap-4 rounded-2xl border border-white/10 bg-slate-950/85 p-4 shadow-inner shadow-black/30 backdrop-blur-md max-md:p-5"
+          : "parchment-surface flex flex-col gap-4 rounded-2xl p-4 max-md:p-5"
       }
     >
       {embedded && (
@@ -91,28 +93,30 @@ export function GameHUD({
 
       {!embedded && (
         <div className="flex gap-3">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-cyan-500/20 bg-cyan-500/10 text-cyan-300/90">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[color:var(--paper-stroke)] bg-[color:var(--wax-gold)]/15 text-[color:var(--wax-gold)]">
             <Gauge className="h-5 w-5" aria-hidden />
           </div>
           <div className="min-w-0 flex-1">
             <p className={`font-mono text-[10px] uppercase tracking-[0.22em] md:text-[10px] ${highlight}`}>
               Current phase
             </p>
-            <p className="mt-1 text-lg font-semibold tracking-tight text-slate-100">
+            <p className="display-serif mt-1 text-lg font-semibold tracking-tight text-[color:var(--ink-strong)]">
               {phaseLabel[phase] ?? phase}
               {playing && (
-                <span className="ml-2 font-mono text-sm font-medium capitalize text-cyan-300/90 md:text-sm">
+                <span className="ml-2 font-mono text-sm font-medium capitalize text-[color:var(--wax-red)] md:text-sm">
                   · {playing.subPhase}
                 </span>
               )}
             </p>
             {(phase === "setupClaim" || phase === "setupDeploy") && (
-              <p className="mt-2 text-base leading-relaxed text-slate-400 md:text-sm">
+              <p className="mt-2 text-base leading-relaxed text-[color:var(--ink-faint)] md:text-sm">
                 Claim regions and place starting forces. The map stays in sync for everyone until live play begins.
               </p>
             )}
             {winnerIndex !== null && winnerIndex !== undefined && phase === "ended" && (
-              <p className="mt-2 text-base text-emerald-400 md:text-sm">Victory: Player {winnerIndex + 1}</p>
+              <p className="mt-2 text-base text-[color:var(--wax-emerald)] md:text-sm">
+                Victory: Player {winnerIndex + 1}
+              </p>
             )}
           </div>
         </div>
@@ -120,41 +124,47 @@ export function GameHUD({
 
       {phase === "setupDeploy" && isMyTurn && setup?.reinforceDetail && typeof deployLeftSetup === "number" &&
         (embedded ? (
-          <div className="rounded-xl border border-amber-500/25 bg-amber-500/[0.06] px-3 py-3 text-center">
-            <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-amber-200/80">Troops to place</p>
-            <p className="mt-1 text-3xl font-bold tabular-nums text-amber-100">{deployLeftSetup}</p>
+          <div className="parchment-inset-card rounded-xl px-3 py-3 text-center">
+            <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[color:var(--wax-gold)]">
+              Troops to place
+            </p>
+            <p className="mt-1 text-3xl font-bold tabular-nums text-[color:var(--ink-strong)]">
+              {deployLeftSetup}
+            </p>
           </div>
         ) : (
-          <div className="rounded-xl border border-amber-500/25 bg-amber-500/[0.06] px-3 py-2 text-base text-slate-300 md:text-sm">
-            <p className="font-mono text-xs uppercase tracking-[0.2em] text-amber-200/80 md:text-[10px]">
+          <div className="parchment-inset-card rounded-xl px-3 py-2 text-base text-[color:var(--ink-strong)] md:text-sm">
+            <p className="font-mono text-xs uppercase tracking-[0.2em] text-[color:var(--wax-gold)] md:text-[10px]">
               Reserve grant (this phase)
             </p>
             <p className="mt-1">
               Territories{" "}
-              <span className="font-mono text-slate-100">
+              <span className="font-mono text-[color:var(--ink-strong)]">
                 max(2, ⌊owned÷3⌋) = {setup.reinforceDetail.fromTerritories}
               </span>
             </p>
             {setup.reinforceDetail.continents.length > 0 ? (
-              <ul className="mt-1 list-inside list-disc text-slate-400">
+              <ul className="mt-1 list-inside list-disc text-[color:var(--ink-faint)]">
                 {setup.reinforceDetail.continents.map((c) => (
                   <li key={c.id}>
-                    <span className="text-slate-200">{CONTINENT_DISPLAY_NAME[c.id as ContinentId] ?? c.id}</span>
-                    <span className="font-mono text-amber-200/90"> +{c.bonus}</span>
+                    <span className="text-[color:var(--ink-strong)]">
+                      {CONTINENT_DISPLAY_NAME[c.id as ContinentId] ?? c.id}
+                    </span>
+                    <span className="font-mono text-[color:var(--wax-gold)]"> +{c.bonus}</span>
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="mt-1 text-slate-500">No full continents controlled yet.</p>
+              <p className="mt-1 text-[color:var(--ink-mist)]">No full continents controlled yet.</p>
             )}
-            <p className="mt-2 border-t border-white/10 pt-2 font-mono text-sm text-slate-400 md:text-xs">
+            <p className="mt-2 border-t border-[color:var(--paper-stroke)] pt-2 font-mono text-sm text-[color:var(--ink-faint)] md:text-xs">
               Full grant{" "}
-              <span className="text-slate-100">
+              <span className="text-[color:var(--ink-strong)]">
                 {setup.reinforceDetail.fromTerritories + setup.reinforceDetail.fromContinents}
               </span>
               {" · "}
               left to place{" "}
-              <span className="text-amber-200">{deployLeftSetup}</span>
+              <span className="text-[color:var(--wax-gold)]">{deployLeftSetup}</span>
             </p>
           </div>
         ))}
@@ -178,65 +188,70 @@ export function GameHUD({
           <div className="flex flex-col gap-3">
             {playing.reinforceDetail &&
               (embedded ? (
-                <div className="rounded-xl border border-amber-500/25 bg-amber-500/[0.06] px-3 py-3 text-center">
-                  <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-amber-200/80">
+                <div className="parchment-inset-card rounded-xl px-3 py-3 text-center">
+                  <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[color:var(--wax-gold)]">
                     Troops available to deploy
                   </p>
-                  <p className="mt-1 text-3xl font-bold tabular-nums text-amber-100">
+                  <p className="mt-1 text-3xl font-bold tabular-nums text-[color:var(--ink-strong)]">
                     {playing.reinforcementsRemaining}
                   </p>
                 </div>
               ) : (
-                <div className="rounded-xl border border-amber-500/25 bg-amber-500/[0.06] px-3 py-2 text-base text-slate-300 md:text-sm">
-                  <p className="font-mono text-xs uppercase tracking-[0.2em] text-amber-200/80 md:text-[10px]">
+                <div className="parchment-inset-card rounded-xl px-3 py-2 text-base text-[color:var(--ink-strong)] md:text-sm">
+                  <p className="font-mono text-xs uppercase tracking-[0.2em] text-[color:var(--wax-gold)] md:text-[10px]">
                     Reinforcement grant
                   </p>
                   <p className="mt-1">
                     Territories{" "}
-                    <span className="font-mono text-slate-100">
+                    <span className="font-mono text-[color:var(--ink-strong)]">
                       max(2, ⌊owned÷3⌋) = {playing.reinforceDetail.fromTerritories}
                     </span>
                   </p>
                   {playing.reinforceDetail.continents.length > 0 ? (
-                    <ul className="mt-1 list-inside list-disc text-slate-400">
+                    <ul className="mt-1 list-inside list-disc text-[color:var(--ink-faint)]">
                       {playing.reinforceDetail.continents.map((c) => (
                         <li key={c.id}>
-                          <span className="text-slate-200">{CONTINENT_DISPLAY_NAME[c.id as ContinentId] ?? c.id}</span>
-                          <span className="font-mono text-amber-200/90"> +{c.bonus}</span>
+                          <span className="text-[color:var(--ink-strong)]">
+                            {CONTINENT_DISPLAY_NAME[c.id as ContinentId] ?? c.id}
+                          </span>
+                          <span className="font-mono text-[color:var(--wax-gold)]"> +{c.bonus}</span>
                         </li>
                       ))}
                     </ul>
                   ) : (
-                    <p className="mt-1 text-slate-500">No full continents controlled.</p>
+                    <p className="mt-1 text-[color:var(--ink-mist)]">No full continents controlled.</p>
                   )}
-                  <p className="mt-2 border-t border-white/10 pt-2 font-mono text-sm text-slate-400 md:text-xs">
+                  <p className="mt-2 border-t border-[color:var(--paper-stroke)] pt-2 font-mono text-sm text-[color:var(--ink-faint)] md:text-xs">
                     Full grant{" "}
-                    <span className="text-slate-100">
+                    <span className="text-[color:var(--ink-strong)]">
                       {playing.reinforceDetail.fromTerritories + playing.reinforceDetail.fromContinents}
                     </span>
                     {" · "}
                     remaining{" "}
-                    <span className="text-amber-200">{playing.reinforcementsRemaining}</span>
+                    <span className="text-[color:var(--wax-gold)]">{playing.reinforcementsRemaining}</span>
                   </p>
                 </div>
               ))}
             {playing.subPhase === "reinforce" &&
               (embedded ? (
-                <p className="text-sm text-slate-400">
-                  Tap a green region, then choose <span className="font-mono font-semibold text-emerald-400">1</span>,{" "}
-                  <span className="font-mono font-semibold text-emerald-400">1/2</span>, or all troops in the popup.
+                <p className="text-sm text-[color:var(--ink-faint)]">
+                  Tap a green region, then choose{" "}
+                  <span className="font-mono font-semibold text-[color:var(--wax-emerald)]">1</span>,{" "}
+                  <span className="font-mono font-semibold text-[color:var(--wax-emerald)]">1/2</span>, or all troops
+                  in the popup.
                 </p>
               ) : (
-                <p className="text-base text-slate-400 md:text-sm">
-                  Tap one of your regions. Each tap places <span className="font-mono font-semibold text-emerald-400">1</span>{" "}
-                  army there until your grant is spent.
+                <p className="text-base text-[color:var(--ink-faint)] md:text-sm">
+                  Tap one of your regions. Each tap places{" "}
+                  <span className="font-mono font-semibold text-[color:var(--wax-emerald)]">1</span> army there until
+                  your grant is spent.
                 </p>
               ))}
             {playing.subPhase === "spin" &&
               (embedded ? (
-                <p className="text-sm text-slate-500">Spin the wheel to continue.</p>
+                <p className="text-sm text-[color:var(--ink-mist)]">Spin the wheel to continue.</p>
               ) : (
-                <p className="text-base text-slate-500 md:text-sm">
+                <p className="text-base text-[color:var(--ink-mist)] md:text-sm">
                   Resolve the wheel to unlock reinforcement placement.
                 </p>
               ))}
@@ -244,15 +259,15 @@ export function GameHUD({
         )}
 
       {phase === "playing" && playing?.pendingCapture && isMyTurn && pc && !suppressCaptureControls && (
-        <div className="flex flex-col gap-3 rounded-xl border border-rose-500/35 bg-rose-950/40 px-3 py-3">
-          <p className="font-mono text-xs uppercase tracking-[0.2em] text-rose-200/90 md:text-[10px]">
+        <div className="parchment-inset-card flex flex-col gap-3 rounded-xl border-[color:var(--wax-red)]/50 bg-[color:var(--wax-red)]/8 px-3 py-3">
+          <p className="font-mono text-xs uppercase tracking-[0.2em] text-[color:var(--wax-red)] md:text-[10px]">
             Troop commitment
           </p>
-          <p className="text-base text-slate-300 md:text-sm">
+          <p className="text-base text-[color:var(--ink-strong)] md:text-sm">
             Armies to move onto the target region: {pc.minMove}–{pc.maxMove}
           </p>
           <div className="flex flex-wrap items-center gap-3">
-            <label className="font-mono text-sm text-slate-500 md:text-xs" htmlFor="capmove">
+            <label className="font-mono text-sm text-[color:var(--ink-faint)] md:text-xs" htmlFor="capmove">
               Armies to move
             </label>
             <input
@@ -262,9 +277,9 @@ export function GameHUD({
               max={pc.maxMove}
               value={captureMoveValue}
               onChange={(e) => onCaptureArmiesChange(Number(e.target.value))}
-              className="min-h-12 flex-1 accent-rose-500 md:min-h-11"
+              className="min-h-12 flex-1 accent-[color:var(--wax-red)] md:min-h-11"
             />
-            <span className="font-mono text-base text-rose-200 md:text-sm">{captureMoveValue}</span>
+            <span className="font-mono text-base text-[color:var(--wax-red)] md:text-sm">{captureMoveValue}</span>
           </div>
           <button
             type="button"
@@ -276,7 +291,7 @@ export function GameHUD({
                 count: captureMoveValue,
               })
             }
-            className="inline-flex min-h-12 w-full items-center justify-center rounded-xl border border-rose-400/45 bg-rose-500/25 px-5 text-base font-semibold text-rose-50 shadow-md shadow-rose-950/30 transition hover:bg-rose-500/35 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-400/50 md:min-h-11 md:text-sm"
+            className="inline-flex min-h-12 w-full items-center justify-center rounded-xl border border-[color:var(--wax-red)] bg-[color:var(--wax-red)] px-5 text-base font-semibold text-[color:var(--parchment-bg)] shadow-[0_4px_14px_-6px_rgba(155,28,28,0.45)] transition hover:bg-[color:var(--wax-red-bright)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--wax-gold)] md:min-h-11 md:text-sm"
           >
             Confirm move
           </button>
@@ -285,7 +300,7 @@ export function GameHUD({
 
       {phase === "playing" && playing?.subPhase === "fortify" && isMyTurn && fortifyMax > 0 && !suppressFortifyControls && (
         <div className="flex flex-wrap items-center gap-3">
-          <label className="font-mono text-sm text-slate-500 md:text-xs" htmlFor="fort">
+          <label className="font-mono text-sm text-[color:var(--ink-faint)] md:text-xs" htmlFor="fort">
             Fortify armies
           </label>
           <input
@@ -295,20 +310,22 @@ export function GameHUD({
             max={fortifyMax}
             value={Math.min(fortifyAmount, fortifyMax)}
             onChange={(e) => onFortifyAmountChange(Number(e.target.value))}
-            className="min-h-12 flex-1 accent-violet-500 md:min-h-11"
+            className="min-h-12 flex-1 accent-[#5c2b66] md:min-h-11"
           />
-          <span className="font-mono text-base text-rose-300 md:text-sm">{Math.min(fortifyAmount, fortifyMax)}</span>
+          <span className="font-mono text-base text-[#5c2b66] md:text-sm">
+            {Math.min(fortifyAmount, fortifyMax)}
+          </span>
         </div>
       )}
       {phase === "playing" && playing?.subPhase === "fortify" && isMyTurn && fortifyMax === 0 && (
-        <p className="text-base text-slate-500 md:text-sm">
+        <p className="text-base text-[color:var(--ink-mist)] md:text-sm">
           {fortifyFromId
             ? "That territory only has 1 army. Choose another source or end turn."
             : "Tap a source with 2+ armies, then a connected friendly territory."}
         </p>
       )}
 
-      <div className="flex flex-col gap-3 rounded-xl border border-white/5 bg-black/20 p-3 md:flex-row md:flex-wrap md:items-center md:gap-3 md:p-4">
+      <div className="parchment-inset-card flex flex-col gap-3 rounded-xl p-3 md:flex-row md:flex-wrap md:items-center md:gap-3 md:p-4">
         {phase === "playing" &&
           playing?.subPhase === "attack" &&
           isMyTurn &&
@@ -318,17 +335,17 @@ export function GameHUD({
             <button
               type="button"
               onClick={() => send({ type: "endAttacks" })}
-              className="inline-flex min-h-12 min-w-[48px] flex-1 items-center justify-center gap-2 rounded-xl border border-amber-500/40 bg-amber-500/15 px-5 text-sm font-semibold text-amber-50 transition hover:bg-amber-500/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400/50 md:min-h-11 md:flex-initial md:text-sm"
+              className="inline-flex min-h-12 min-w-[48px] flex-1 items-center justify-center gap-2 rounded-xl border border-[color:var(--wax-gold)]/50 bg-[color:var(--wax-gold)]/15 px-5 text-sm font-semibold text-[color:var(--wax-gold)] transition hover:bg-[color:var(--wax-gold)]/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--wax-gold)] md:min-h-11 md:flex-initial md:text-sm"
             >
               <Crosshair className="h-5 w-5 md:h-4 md:w-4" aria-hidden />
               End attacks
             </button>
-            <label className="inline-flex min-h-12 flex-1 cursor-pointer items-center gap-3 rounded-xl border border-violet-500/35 bg-violet-500/10 px-4 py-2 text-sm text-violet-100 md:min-h-11 md:flex-initial md:gap-2 md:px-3 md:text-sm">
+            <label className="inline-flex min-h-12 flex-1 cursor-pointer items-center gap-3 rounded-xl border border-[#5c2b66]/45 bg-[#5c2b66]/10 px-4 py-2 text-sm text-[#3b1942] md:min-h-11 md:flex-initial md:gap-2 md:px-3 md:text-sm">
               <input
                 type="checkbox"
                 checked={attackUseTurbo}
                 onChange={(e) => onAttackUseTurboChange(e.target.checked)}
-                className="h-5 w-5 shrink-0 rounded border-slate-600 bg-slate-900 text-violet-500 focus:ring-violet-500/40 md:h-5 md:w-5"
+                className="h-5 w-5 shrink-0 rounded border-[color:var(--paper-stroke)] bg-[color:var(--parchment-inset)] text-[#5c2b66] focus:ring-[#5c2b66]/40 md:h-5 md:w-5"
               />
               Turbo attack
             </label>
@@ -342,7 +359,7 @@ export function GameHUD({
             <button
               type="button"
               onClick={() => send({ type: "endFortify" })}
-              className="inline-flex min-h-12 min-w-[48px] flex-1 items-center justify-center gap-2 rounded-xl border border-emerald-500/45 bg-emerald-500/15 px-5 text-sm font-semibold text-emerald-50 transition hover:bg-emerald-500/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400/50 md:min-h-11 md:flex-initial md:text-sm"
+              className="inline-flex min-h-12 min-w-[48px] flex-1 items-center justify-center gap-2 rounded-xl border border-[color:var(--wax-emerald)]/50 bg-[color:var(--wax-emerald)]/15 px-5 text-sm font-semibold text-[color:var(--wax-emerald)] transition hover:bg-[color:var(--wax-emerald)]/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--wax-emerald)] md:min-h-11 md:flex-initial md:text-sm"
             >
               <Flag className="h-5 w-5 md:h-4 md:w-4" aria-hidden />
               End turn
@@ -350,8 +367,8 @@ export function GameHUD({
           </>
         )}
         {phase === "playing" && playing?.subPhase === "attack" && isMyTurn && !playing?.pendingCapture && (
-          <div className="flex w-full items-start gap-2 text-sm text-slate-500 md:w-auto md:flex-1 md:text-xs">
-            <Swords className="mt-0.5 h-5 w-5 shrink-0 text-rose-400/90 md:h-4 md:w-4" aria-hidden />
+          <div className="flex w-full items-start gap-2 text-sm text-[color:var(--ink-mist)] md:w-auto md:flex-1 md:text-xs">
+            <Swords className="mt-0.5 h-5 w-5 shrink-0 text-[color:var(--wax-red)] md:h-4 md:w-4" aria-hidden />
             <span>
               Tap attacker, then adjacent target. Empty regions need a troop count in this panel. Turbo repeats rolls
               until you stop or must confirm.
@@ -359,7 +376,7 @@ export function GameHUD({
           </div>
         )}
         {phase === "playing" && playing?.subPhase === "fortify" && isMyTurn && (
-          <div className="flex items-start gap-2 text-sm text-slate-500 md:text-xs">
+          <div className="flex items-start gap-2 text-sm text-[color:var(--ink-mist)] md:text-xs">
             <SkipForward className="mt-0.5 h-5 w-5 shrink-0 md:h-4 md:w-4" aria-hidden />
             <span>
               Tap source, then friendly destination, then confirm in map (coming) or use End turn to skip

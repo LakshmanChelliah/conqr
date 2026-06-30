@@ -61,13 +61,13 @@ type DieSide = "attacker" | "defender";
 
 function dieShellClasses(side: DieSide): string {
   if (side === "attacker") {
-    return "border-[#00ff00]/45 bg-gradient-to-br from-slate-100 to-slate-200/95 shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_2px_8px_rgba(0,255,0,0.12)]";
+    return "border-[color:var(--wax-emerald)]/55 bg-gradient-to-br from-[#fdf5db] to-[#ecdcb1] shadow-[inset_0_1px_0_rgba(255,248,220,0.85),0_2px_8px_rgba(44,107,58,0.18)]";
   }
-  return "border-[#ff4444]/45 bg-gradient-to-br from-slate-100 to-slate-200/95 shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_2px_8px_rgba(239,68,68,0.12)]";
+  return "border-[color:var(--wax-red)]/55 bg-gradient-to-br from-[#fdf5db] to-[#ecdcb1] shadow-[inset_0_1px_0_rgba(255,248,220,0.85),0_2px_8px_rgba(155,28,28,0.18)]";
 }
 
 function pipClassForSide(side: DieSide): string {
-  return side === "attacker" ? "fill-[#15803d]" : "fill-[#b91c1c]";
+  return side === "attacker" ? "fill-[#1b5f3a]" : "fill-[#9b1c1c]";
 }
 
 function DieFaceSvg({
@@ -88,7 +88,8 @@ function DieFaceSvg({
         width="94"
         height="94"
         rx="14"
-        className="fill-[#f8fafc] stroke-slate-300/80"
+        className="fill-[#fdf6dd] stroke-[#7a5424]"
+        strokeOpacity={0.55}
         strokeWidth={2}
       />
       {pips.map(([cx, cy], i) => (
@@ -179,17 +180,17 @@ function CombatDicePanel({
       animate={{ scale: 1, y: 0 }}
       exit={{ scale: 0.95, opacity: 0 }}
       transition={{ type: "spring", stiffness: 420, damping: 28 }}
-      className="max-w-md rounded-2xl border border-red-500/40 bg-slate-950/95 p-6 shadow-[0_0_40px_-8px_rgba(239,68,68,0.45)]"
+      className="parchment-surface-strong max-w-md rounded-2xl p-6 shadow-[0_18px_48px_-18px_rgba(70,40,12,0.55)]"
       onClick={(e) => e.stopPropagation()}
     >
-      <p className="font-mono text-xs uppercase tracking-[0.3em] text-red-400 md:text-[10px]">Combat channel</p>
-      <h3 className="mt-2 text-xl font-semibold text-red-100 md:text-lg">Exchange</h3>
-      <p className="mt-1 font-mono text-sm text-slate-500 md:text-xs">
+      <p className="font-mono text-xs uppercase tracking-[0.3em] text-[color:var(--wax-red)] md:text-[10px]">Combat channel</p>
+      <h3 className="display-serif mt-2 text-xl font-semibold text-[color:var(--ink-strong)] md:text-lg">Exchange</h3>
+      <p className="mt-1 font-mono text-sm text-[color:var(--ink-faint)] md:text-xs">
         {combat.fromTerritoryId} → {combat.toTerritoryId}
       </p>
       <div className="mt-4 flex flex-wrap gap-4">
         <div>
-          <p className="text-xs font-medium uppercase tracking-wide text-[#00ff00]/80 md:text-[10px]">Attacker</p>
+          <p className="text-xs font-medium uppercase tracking-wide text-[color:var(--wax-emerald)] md:text-[10px]">Attacker</p>
           <div className="mt-2 flex gap-2">
             {combat.attackerRolls.map((d, i) => (
               <AnimatedDie
@@ -205,7 +206,7 @@ function CombatDicePanel({
           </div>
         </div>
         <div>
-          <p className="text-xs font-medium uppercase tracking-wide text-[#ff0000]/80 md:text-[10px]">Defender</p>
+          <p className="text-xs font-medium uppercase tracking-wide text-[color:var(--wax-red)] md:text-[10px]">Defender</p>
           <div className="mt-2 flex gap-2">
             {combat.defenderRolls.map((d, i) => (
               <AnimatedDie
@@ -222,7 +223,7 @@ function CombatDicePanel({
         </div>
       </div>
       <motion.p
-        className="mt-4 text-base text-slate-300 md:text-sm"
+        className="mt-4 text-base text-[color:var(--ink-strong)] md:text-sm"
         initial={false}
         animate={revealed ? { opacity: 1, y: 0 } : { opacity: 0.35, y: 4 }}
         transition={{ duration: 0.4 }}
@@ -232,7 +233,7 @@ function CombatDicePanel({
       <button
         type="button"
         onClick={onDismiss}
-        className="mt-6 inline-flex min-h-12 w-full items-center justify-center rounded-lg border border-white/15 bg-white/5 px-5 text-base font-medium text-slate-200 hover:bg-white/10 md:min-h-11 md:text-sm"
+        className="mt-6 inline-flex min-h-12 w-full items-center justify-center rounded-lg border border-[color:var(--paper-stroke)] bg-[color:var(--parchment-inset)] px-5 text-base font-medium text-[color:var(--ink-strong)] transition hover:bg-[color:var(--parchment-deep)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--wax-gold)] md:min-h-11 md:text-sm"
       >
         Acknowledge
       </button>
@@ -263,7 +264,7 @@ export function CombatDiceOverlay({ combat, onDismiss }: Props) {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 z-[90] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-[90] flex items-center justify-center bg-[color:var(--ink-strong)]/55 p-4 backdrop-blur-md"
           onClick={dismiss}
         >
           <CombatDicePanel combat={combat} onDismiss={dismiss} />

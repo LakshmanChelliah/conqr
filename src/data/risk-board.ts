@@ -48,15 +48,34 @@ export function getContinentBonus(continentId: ContinentId): number {
   return CONTINENT_BONUS[continentId];
 }
 
-function territoryPath(cx: number, cy: number, id: string, r = 29): string {
+/**
+ * Hand-drawn-island territory shapes: 16 seeded vertices smoothed with quadratic
+ * Bezier midpoints. The per-id seed makes each territory unique but stable
+ * across renders, so the map reads as a deliberately stylised cartographer's
+ * sketch instead of a regular polygon grid.
+ */
+function territoryPath(cx: number, cy: number, id: string, r = 30): string {
   const seed = Array.from(id).reduce((sum, ch, idx) => sum + ch.charCodeAt(0) * (idx + 3), 0);
-  const pts: string[] = [];
-  for (let i = 0; i < 8; i++) {
-    const a = (Math.PI / 4) * i - Math.PI / 8;
-    const ripple = 0.9 + (((seed + i * 17) % 23) / 100);
-    pts.push(`${(cx + r * ripple * Math.cos(a)).toFixed(1)},${(cy + r * ripple * Math.sin(a)).toFixed(1)}`);
+  const N = 16;
+  const points: [number, number][] = [];
+  for (let i = 0; i < N; i++) {
+    const a = (Math.PI * 2 * i) / N - Math.PI / N;
+    // Stable pseudo-random ripple in [-0.32, +0.42] relative to base radius.
+    const ripple = 0.74 + (((seed * (i + 7) + i * i * 31) % 40) / 100);
+    points.push([cx + r * ripple * Math.cos(a), cy + r * ripple * Math.sin(a)]);
   }
-  return `M ${pts[0]} L ${pts.slice(1).join(" L ")} Z`;
+  // Smooth via quadratic Beziers: midpoint of consecutive vertices is the
+  // anchor, the vertex itself the control point.
+  const mid = (a: [number, number], b: [number, number]): [number, number] => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  let d = `M ${mid(points[N - 1], points[0])[0].toFixed(1)} ${mid(points[N - 1], points[0])[1].toFixed(1)}`;
+  for (let i = 0; i < N; i++) {
+    const cur = points[i];
+    const nxt = points[(i + 1) % N];
+    const m = mid(cur, nxt);
+    d += ` Q ${cur[0].toFixed(1)} ${cur[1].toFixed(1)} ${m[0].toFixed(1)} ${m[1].toFixed(1)}`;
+  }
+  d += " Z";
+  return d;
 }
 
 const POS: Record<string, [number, number]> = {

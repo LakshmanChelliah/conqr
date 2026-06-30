@@ -25,27 +25,30 @@ export function LobbyRoster({ snapshot, myConnectionId, status, onEditSeat }: Pr
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center rounded-md border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-wider text-emerald-200/90">
+          <span className="inline-flex items-center rounded-md border border-[color:var(--paper-stroke)] bg-[color:var(--wax-emerald)]/15 px-2 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-wider text-[color:var(--wax-emerald)]">
             Squad
           </span>
-          <span className="text-xs font-medium text-slate-500">Who&apos;s here</span>
+          <span className="text-xs font-medium text-[color:var(--ink-faint)]">Who&apos;s here</span>
         </div>
         {status === "connecting" && (
-          <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-slate-950/60 px-2.5 py-1 text-[11px] text-slate-400">
+          <span className="inline-flex items-center gap-2 rounded-full border border-[color:var(--paper-stroke)] bg-[color:var(--parchment-inset)]/80 px-2.5 py-1 text-[11px] text-[color:var(--ink-faint)]">
             <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
             Syncing…
           </span>
         )}
       </div>
       <div className="mt-4 flex items-center gap-3">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-slate-950/60 text-emerald-400/90">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[color:var(--paper-stroke)] bg-[color:var(--parchment-inset)]/80 text-[color:var(--wax-emerald)]">
           <Shield className="h-5 w-5" aria-hidden />
         </div>
         <div className="min-w-0 flex-1">
-          <h2 id="lobby-roster-heading" className="text-base font-semibold text-slate-100">
+          <h2
+            id="lobby-roster-heading"
+            className="display-serif text-lg font-semibold tracking-tight text-[color:var(--ink-strong)]"
+          >
             Squad roster
           </h2>
-          <p className="mt-0.5 text-sm text-slate-500">Live list: updates when players join or save their profile.</p>
+          <p className="mt-0.5 text-sm text-[color:var(--ink-faint)]">Live list: updates when players join or save their profile.</p>
         </div>
       </div>
       <ul
@@ -53,10 +56,10 @@ export function LobbyRoster({ snapshot, myConnectionId, status, onEditSeat }: Pr
         aria-label="Players in lobby"
       >
         {snapshot.players.length === 0 ? (
-          <li className="rounded-xl border border-dashed border-white/12 bg-slate-950/35 px-4 py-10 text-center">
-            <Users className="mx-auto h-8 w-8 text-slate-600" aria-hidden />
-            <p className="mt-3 text-sm font-medium text-slate-400">No one here yet</p>
-            <p className="mt-1 text-xs text-slate-600">Share the invite link: players appear as they connect.</p>
+          <li className="rounded-xl border border-dashed border-[color:var(--paper-stroke)] bg-[color:var(--parchment-inset)]/35 px-4 py-10 text-center">
+            <Users className="mx-auto h-8 w-8 text-[color:var(--ink-mist)]" aria-hidden />
+            <p className="mt-3 text-sm font-medium text-[color:var(--ink-strong)]">No one here yet</p>
+            <p className="mt-1 text-xs text-[color:var(--ink-faint)]">Share the invite link: players appear as they connect.</p>
           </li>
         ) : (
           snapshot.players.map((p) => {
@@ -66,22 +69,25 @@ export function LobbyRoster({ snapshot, myConnectionId, status, onEditSeat }: Pr
             const accent = PLAYER_ACCENT[p.colorIndex % PLAYER_ACCENT.length];
             const badge = p.displayName.length > 0 ? p.displayName : isYou ? "?" : "R";
             const ready = p.profileApplied === true;
+            const swatch = PLAYER_TERRITORY_FILLS[p.colorIndex % 6];
             return (
               <li
                 key={p.connectionId || `seat-${p.playerIndex}`}
-                className={`flex min-h-[56px] items-center gap-3 rounded-xl border px-3 py-2.5 transition hover:border-white/15 sm:gap-4 sm:px-4 ${accent}`}
+                className={`flex min-h-[56px] items-center gap-3 rounded-xl border px-3 py-2.5 transition hover:border-[color:var(--ink-faint)] sm:gap-4 sm:px-4 ${accent}`}
               >
                 <div
-                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-black/20 bg-black/35 font-mono text-sm font-bold text-white/95 shadow-inner"
+                  className="display-serif flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 font-mono text-sm font-bold text-[color:var(--parchment-bg)] shadow-inner"
                   style={{
-                    boxShadow: `inset 0 0 0 1px ${PLAYER_TERRITORY_FILLS[p.colorIndex % 6]}40`,
+                    backgroundColor: swatch.replace(/0\.\d+/, "0.92"),
+                    borderColor: "rgba(40, 22, 10, 0.55)",
+                    boxShadow: "inset 0 1px 0 rgba(255, 246, 220, 0.25), 0 1px 4px rgba(40, 22, 10, 0.35)",
                   }}
                 >
                   {initials(badge === "?" ? "?" : badge)}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate font-medium text-slate-100">{label}</p>
-                  <p className="mt-0.5 font-mono text-[10px] tracking-wide text-slate-500/95">
+                  <p className="truncate font-medium text-[color:var(--ink-strong)]">{label}</p>
+                  <p className="mt-0.5 font-mono text-[10px] tracking-wide text-[color:var(--ink-faint)]">
                     {isYou ? "You · this browser" : "Connected"}
                   </p>
                 </div>
@@ -89,20 +95,20 @@ export function LobbyRoster({ snapshot, myConnectionId, status, onEditSeat }: Pr
                   <span
                     className={`rounded-md border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
                       ready
-                        ? "border-emerald-400/40 bg-emerald-500/15 text-emerald-200"
-                        : "border-slate-500/35 bg-slate-800/60 text-slate-400"
+                        ? "border-[color:var(--wax-emerald)]/45 bg-[color:var(--wax-emerald)]/15 text-[color:var(--wax-emerald)]"
+                        : "border-[color:var(--paper-stroke)] bg-[color:var(--parchment-inset)]/70 text-[color:var(--ink-faint)]"
                     }`}
                   >
                     {ready ? "Ready" : "Pending"}
                   </span>
                   <div className="flex flex-wrap justify-end gap-1">
                     {isHostPlayer && (
-                      <span className="rounded-md border border-amber-400/35 bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-200">
+                      <span className="rounded-md border border-[color:var(--wax-gold)]/45 bg-[color:var(--wax-gold)]/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[color:var(--wax-gold)]">
                         Host
                       </span>
                     )}
                     {isYou && (
-                      <span className="rounded-md border border-cyan-400/35 bg-cyan-500/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-cyan-200">
+                      <span className="rounded-md border border-[color:var(--wax-red)]/45 bg-[color:var(--wax-red)]/12 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[color:var(--wax-red)]">
                         You
                       </span>
                     )}
@@ -111,7 +117,7 @@ export function LobbyRoster({ snapshot, myConnectionId, status, onEditSeat }: Pr
                     <button
                       type="button"
                       onClick={onEditSeat}
-                      className="inline-flex items-center gap-1 rounded-md border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-cyan-100 transition hover:bg-cyan-500/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-500/55"
+                      className="inline-flex items-center gap-1 rounded-md border border-[color:var(--wax-red)]/40 bg-[color:var(--wax-red)]/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[color:var(--wax-red)] transition hover:bg-[color:var(--wax-red)]/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--wax-gold)]"
                     >
                       <Edit3 className="h-3 w-3" aria-hidden />
                       {ready ? "Edit" : "Set up"}

@@ -19,34 +19,36 @@ export function HostLaunchPanel({ players, isConnectionOpen, onStartGame }: Prop
     <motion.section
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      className="overflow-hidden rounded-2xl border border-emerald-500/35 bg-gradient-to-br from-emerald-950/50 via-slate-950/80 to-slate-950/90 p-6 shadow-[0_0_40px_-16px_rgba(52,211,153,0.35)] backdrop-blur-md md:p-7 lg:col-span-2 lg:row-start-3"
+      className="parchment-surface-strong overflow-hidden rounded-2xl p-6 md:p-7 lg:col-span-2 lg:row-start-3"
     >
       <div className="flex flex-wrap items-center gap-2">
-        <span className="inline-flex items-center rounded-md border border-emerald-400/30 bg-emerald-500/15 px-2 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-wider text-emerald-200">
+        <span className="inline-flex items-center rounded-md border border-[color:var(--wax-emerald)]/45 bg-[color:var(--wax-emerald)]/15 px-2 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-wider text-[color:var(--wax-emerald)]">
           Launch
         </span>
-        <span className="text-xs font-medium text-emerald-200/70">Host only</span>
+        <span className="text-xs font-medium text-[color:var(--ink-faint)]">Host only</span>
       </div>
       <div className="mt-4 flex items-start gap-3">
-        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-emerald-500/30 bg-emerald-500/10">
-          <Play className="h-5 w-5 text-emerald-300" aria-hidden />
+        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[color:var(--wax-emerald)]/45 bg-[color:var(--wax-emerald)]/15">
+          <Play className="h-5 w-5 text-[color:var(--wax-emerald)]" aria-hidden />
         </div>
         <div className="min-w-0 flex-1">
-          <p className="text-base font-semibold text-emerald-50 md:text-sm">Start the match</p>
-          <p className="mt-1 text-sm leading-relaxed text-emerald-200/75">
+          <p className="display-serif text-lg font-semibold text-[color:var(--ink-strong)] md:text-base">
+            Start the match
+          </p>
+          <p className="mt-1 text-sm leading-relaxed text-[color:var(--ink-faint)]">
             Requires at least two players and everyone saved their callsign &amp; color.
           </p>
         </div>
       </div>
       <div className="mt-5">
-        <div className="mb-2 flex items-center justify-between gap-2 text-[11px] font-medium uppercase tracking-wide text-emerald-200/60">
+        <div className="mb-2 flex items-center justify-between gap-2 text-[11px] font-medium uppercase tracking-wide text-[color:var(--ink-faint)]">
           <span>Readiness</span>
-          <span className="font-mono tabular-nums text-emerald-100/90">
+          <span className="font-mono tabular-nums text-[color:var(--ink-strong)]">
             {readyCount}/{total} ready
           </span>
         </div>
         <div
-          className="h-2 overflow-hidden rounded-full bg-black/40"
+          className="h-2 overflow-hidden rounded-full bg-[color:var(--parchment-deep)]"
           role="progressbar"
           aria-valuenow={readyCount}
           aria-valuemin={0}
@@ -54,12 +56,12 @@ export function HostLaunchPanel({ players, isConnectionOpen, onStartGame }: Prop
           aria-label={`${readyCount} of ${total} players ready`}
         >
           <div
-            className="h-full rounded-full bg-gradient-to-r from-emerald-600 to-emerald-400 transition-[width] duration-300"
+            className="h-full rounded-full bg-gradient-to-r from-[color:var(--wax-emerald)] to-[color:var(--wax-gold)] transition-[width] duration-300"
             style={{ width: `${total > 0 ? (readyCount / total) * 100 : 0}%` }}
           />
         </div>
         {!allReady && (
-          <p className="mt-3 text-sm text-amber-200/90">
+          <p className="mt-3 text-sm text-[color:var(--wax-red)]">
             Waiting for everyone to tap <span className="font-semibold">Ready Up</span>.
           </p>
         )}
@@ -68,7 +70,7 @@ export function HostLaunchPanel({ players, isConnectionOpen, onStartGame }: Prop
         type="button"
         onClick={onStartGame}
         disabled={!isConnectionOpen || !allReady}
-        className="mt-6 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-emerald-400/45 bg-emerald-500/25 px-5 text-base font-semibold text-emerald-50 shadow-lg shadow-emerald-950/40 transition hover:bg-emerald-500/35 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400/50 disabled:cursor-not-allowed disabled:opacity-40 md:min-h-11 md:text-sm"
+        className="mt-6 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border-2 border-[color:var(--wax-red)] bg-[color:var(--wax-red)] px-5 text-base font-semibold text-[color:var(--parchment-bg)] shadow-[0_4px_18px_-8px_rgba(155,28,28,0.45)] transition hover:bg-[color:var(--wax-red-bright)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--wax-gold)] disabled:cursor-not-allowed disabled:opacity-40 md:min-h-11 md:text-sm"
       >
         <Play className="h-4 w-4 shrink-0 opacity-90" aria-hidden />
         Begin operation

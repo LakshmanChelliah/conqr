@@ -17,13 +17,13 @@ export function ReconnectGraceBanner({ players }: { players: PlayerPublic[] }) {
   return (
     <div
       role="status"
-      className="rounded-xl border border-sky-500/35 bg-sky-950/45 px-4 py-3 text-sm text-sky-100 shadow-lg backdrop-blur-sm md:text-sm"
+      className="rounded-xl border border-[#1f3a8a]/45 bg-[#1f3a8a]/10 px-4 py-3 text-sm text-[#142457] shadow-md md:text-sm"
     >
       <div className="flex items-start gap-2">
-        <WifiOff className="mt-0.5 h-4 w-4 shrink-0 text-sky-400" aria-hidden />
+        <WifiOff className="mt-0.5 h-4 w-4 shrink-0 text-[#1f3a8a]" aria-hidden />
         <div className="min-w-0 flex-1">
-          <p className="font-semibold text-sky-50">Player reconnecting</p>
-          <ul className="mt-1.5 list-inside list-disc space-y-1 text-sky-200/95">
+          <p className="display-serif font-semibold text-[#142457]">Player reconnecting</p>
+          <ul className="mt-1.5 list-inside list-disc space-y-1 text-[#1f3a8a]">
             {disconnected.map((p) => {
               const sec = Math.max(0, Math.ceil(((p.reconnectDeadlineMs ?? 0) - now) / 1000));
               const name = p.displayName.trim() || `Player ${p.playerIndex + 1}`;

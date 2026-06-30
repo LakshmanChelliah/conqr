@@ -64,22 +64,22 @@ export function LobbySetupModal({
   const draftColor = ((colorDraft % 6) + 6) % 6;
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-950/92 backdrop-blur-md sm:p-6">
+    <div className="fixed inset-0 z-40 flex items-center justify-center p-4 bg-[color:var(--ink-strong)]/55 backdrop-blur-md sm:p-6">
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="lobby-setup-title"
-        className="w-full max-w-md rounded-2xl border border-cyan-500/25 bg-gradient-to-b from-slate-900/98 to-slate-950 p-6 shadow-2xl shadow-black/50 sm:rounded-2xl sm:p-7"
+        className="parchment-surface-strong w-full max-w-md rounded-2xl p-6 sm:rounded-2xl sm:p-7"
       >
         <div className="flex items-start gap-3">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-cyan-500/25 bg-cyan-500/10 text-cyan-300">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[color:var(--wax-red)]/45 bg-[color:var(--wax-red)]/12 text-[color:var(--wax-red)]">
             <User className="h-5 w-5" aria-hidden />
           </div>
           <div className="min-w-0 flex-1">
-            <p id="lobby-setup-title" className="text-lg font-semibold tracking-tight text-slate-50">
+            <p id="lobby-setup-title" className="display-serif text-xl font-semibold tracking-tight text-[color:var(--ink-strong)]">
               Set up your seat
             </p>
-            <p className="mt-1 text-sm leading-relaxed text-slate-400">
+            <p className="mt-1 text-sm leading-relaxed text-[color:var(--ink-faint)]">
               Choose a callsign and tactical color, then tap Ready Up. The invite link panel is right behind this dialog
               — skip to grab it and come back from your roster row.
             </p>
@@ -87,7 +87,7 @@ export function LobbySetupModal({
           <button
             type="button"
             onClick={onClose}
-            className="ml-1 rounded-md px-2 py-1 text-xs font-medium text-slate-400 transition hover:bg-white/5 hover:text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-500/55"
+            className="ml-1 rounded-md px-2 py-1 text-xs font-medium text-[color:var(--ink-faint)] transition hover:bg-[color:var(--parchment-inset)]/60 hover:text-[color:var(--ink-strong)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--wax-gold)]"
             aria-label="Dismiss seat setup"
           >
             Skip
@@ -95,18 +95,18 @@ export function LobbySetupModal({
         </div>
 
         {!seatPresent ? (
-          <div className="mt-6 flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-slate-950/50 py-8 text-sm text-slate-400">
-            <Loader2 className="h-5 w-5 shrink-0 animate-spin text-cyan-500/70" aria-hidden />
+          <div className="parchment-inset-card mt-6 flex items-center justify-center gap-2 rounded-xl py-8 text-sm text-[color:var(--ink-faint)]">
+            <Loader2 className="h-5 w-5 shrink-0 animate-spin text-[color:var(--wax-red)]/80" aria-hidden />
             Taking your place at the table…
           </div>
         ) : (
           <div className="mt-7 flex flex-col gap-0">
             <div>
               <div className="flex items-center justify-between gap-3">
-                <label htmlFor="lobby-setup-callsign" className="text-sm font-medium text-slate-200">
+                <label htmlFor="lobby-setup-callsign" className="text-sm font-medium text-[color:var(--ink-strong)]">
                   Callsign
                 </label>
-                <span className="tabular-nums font-mono text-[11px] text-slate-500" aria-live="polite">
+                <span className="tabular-nums font-mono text-[11px] text-[color:var(--ink-faint)]" aria-live="polite">
                   {callsignDraft.length}/{MAX_CALLSIGN}
                 </span>
               </div>
@@ -123,14 +123,14 @@ export function LobbySetupModal({
                 }}
                 placeholder="e.g. Frostline"
                 disabled={!isConnectionOpen}
-                className="mt-2.5 h-12 w-full rounded-xl border border-white/12 bg-slate-950/90 px-3.5 text-[15px] leading-none text-slate-100 placeholder:text-slate-600 focus:border-cyan-500/50 focus:outline-none focus:ring-2 focus:ring-cyan-500/20 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm"
+                className="mt-2.5 h-12 w-full rounded-xl border border-[color:var(--paper-stroke)] bg-[color:var(--parchment-bg)] px-3.5 text-[15px] leading-none text-[color:var(--ink-strong)] placeholder:text-[color:var(--ink-mist)] focus:border-[color:var(--wax-red)] focus:outline-none focus:ring-2 focus:ring-[color:var(--wax-red)]/25 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm"
               />
             </div>
 
             <fieldset className="mt-6 min-w-0 border-0 p-0">
-              <legend className="text-sm font-medium text-slate-200">Tactical color</legend>
-              <p className="mt-1 text-xs leading-relaxed text-slate-500">
-                Six distinct colors on the map. Slots already taken by someone who tapped Ready Up are locked.
+              <legend className="text-sm font-medium text-[color:var(--ink-strong)]">Tactical color</legend>
+              <p className="mt-1 text-xs leading-relaxed text-[color:var(--ink-faint)]">
+                Six distinct sealing-wax inks. Slots already chosen by someone who tapped Ready Up are locked.
               </p>
               <div
                 className="mt-3.5 grid grid-cols-3 gap-2 sm:grid-cols-6 sm:gap-2.5"
@@ -148,25 +148,25 @@ export function LobbySetupModal({
                       onClick={() => onColorChange(idx)}
                       aria-pressed={selected}
                       aria-label={`${PLAYER_COLOR_LABELS[idx] ?? `Color ${idx + 1}`}${selected ? ", selected" : ""}${takenByOther ? ", taken by another player" : ""}`}
-                      className={`relative flex h-12 items-center justify-center rounded-xl border transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-500/55 disabled:cursor-not-allowed ${
+                      className={`relative flex h-12 items-center justify-center rounded-xl border transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--wax-gold)] disabled:cursor-not-allowed ${
                         takenByOther
-                          ? "border-white/5 bg-slate-950/40 opacity-45 saturate-[0.35]"
+                          ? "border-[color:var(--paper-stroke)] bg-[color:var(--parchment-inset)]/40 opacity-45 saturate-[0.35]"
                           : selected
-                            ? "border-cyan-400/65 bg-slate-900/85 shadow-[inset_0_0_0_1px_rgba(34,211,238,0.2)]"
-                            : "border-white/10 bg-slate-950/60 hover:border-white/18 hover:bg-slate-900/70"
+                            ? "border-[color:var(--wax-red)] bg-[color:var(--parchment-inset)] shadow-[inset_0_0_0_1px_var(--wax-red)]"
+                            : "border-[color:var(--paper-stroke)] bg-[color:var(--parchment-inset)]/60 hover:border-[color:var(--ink-faint)] hover:bg-[color:var(--parchment-inset)]"
                       }`}
                     >
                       <span
-                        className={`h-8 w-8 rounded-full border border-black/30 shadow-inner ${
+                        className={`h-8 w-8 rounded-full border border-[color:var(--ink-strong)]/40 shadow-inner ${
                           selected && !takenByOther
-                            ? "ring-2 ring-cyan-400 ring-offset-2 ring-offset-slate-950"
-                            : "ring-1 ring-white/15"
+                            ? "ring-2 ring-[color:var(--wax-gold)] ring-offset-2 ring-offset-[color:var(--parchment-inset)]"
+                            : "ring-1 ring-[color:var(--paper-stroke)]"
                         }`}
                         style={{ backgroundColor: swatch }}
                       />
                       {takenByOther && (
-                        <span className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-xl bg-slate-950/55">
-                          <Ban className="h-4 w-4 text-slate-400" aria-hidden />
+                        <span className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-xl bg-[color:var(--parchment-inset)]/60">
+                          <Ban className="h-4 w-4 text-[color:var(--ink-faint)]" aria-hidden />
                         </span>
                       )}
                     </button>
@@ -179,7 +179,7 @@ export function LobbySetupModal({
               type="button"
               onClick={onSubmit}
               disabled={!isConnectionOpen || takenColors.has(draftColor)}
-              className="mt-6 h-12 w-full rounded-xl border border-cyan-500/50 bg-cyan-500/20 text-sm font-semibold text-cyan-50 transition hover:bg-cyan-500/28 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-500/55 disabled:cursor-not-allowed disabled:opacity-40"
+              className="mt-6 h-12 w-full rounded-xl border-2 border-[color:var(--wax-red)] bg-[color:var(--wax-red)] text-sm font-semibold text-[color:var(--parchment-bg)] shadow-[0_4px_18px_-8px_rgba(155,28,28,0.45)] transition hover:bg-[color:var(--wax-red-bright)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--wax-gold)] disabled:cursor-not-allowed disabled:opacity-40"
             >
               Ready Up
             </button>

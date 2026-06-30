@@ -271,23 +271,29 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
       <header
         className={
           isLobby
-            ? "rounded-2xl border border-white/[0.06] bg-gradient-to-b from-slate-900/50 to-transparent px-4 pb-8 pt-1 md:px-6 md:pb-8 md:pt-1"
-            : "rounded-2xl border border-cyan-500/10 bg-gradient-to-br from-slate-900/60 via-slate-950/40 to-transparent px-4 py-6 md:px-6 md:py-8"
+            ? "parchment-surface rounded-2xl px-4 pb-8 pt-1 md:px-6 md:pb-8 md:pt-1"
+            : "parchment-surface-strong rounded-2xl px-4 py-6 md:px-6 md:py-8"
         }
       >
         <Link
           href="/"
-          className="inline-flex min-h-11 items-center gap-2 rounded-lg px-1 text-sm font-medium text-cyan-400/90 transition hover:text-cyan-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-500/50 md:min-h-10 md:text-sm"
+          className="inline-flex min-h-11 items-center gap-2 rounded-lg px-1 text-sm font-medium text-[color:var(--wax-red)] transition hover:text-[color:var(--wax-red-bright)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--wax-gold)] md:min-h-10 md:text-sm"
         >
-          <span aria-hidden className="text-lg leading-none text-cyan-500/80">
+          <span aria-hidden className="text-lg leading-none text-[color:var(--wax-red)]/80">
             ←
           </span>
-          Command center
+          Cartographer&apos;s table
         </Link>
-        <p className="mt-5 font-mono text-[10px] uppercase tracking-[0.35em] text-slate-500 md:mt-6">{header.kicker}</p>
-        <h1 className="mt-2 text-3xl font-semibold tracking-tight text-slate-50 md:text-4xl">{header.title}</h1>
+        <p className="mt-5 font-mono text-[10px] uppercase tracking-[0.35em] text-[color:var(--ink-faint)] md:mt-6">
+          {header.kicker}
+        </p>
+        <h1 className="display-serif ink-shadow mt-2 text-3xl font-semibold tracking-tight text-[color:var(--ink-strong)] md:text-4xl">
+          {header.title}
+        </h1>
         {header.subtitle ? (
-          <p className="mt-3 max-w-xl text-pretty text-base leading-relaxed text-slate-400 md:text-sm">{header.subtitle}</p>
+          <p className="mt-3 max-w-xl text-pretty text-base leading-relaxed text-[color:var(--ink-faint)] md:text-sm">
+            {header.subtitle}
+          </p>
         ) : null}
       </header>
 
@@ -367,9 +373,9 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
         )}
 
         {!snapshot && status === "open" && (
-          <p className="flex w-full items-center justify-center gap-2 text-center text-sm text-slate-500">
-            <Loader2 className="h-4 w-4 shrink-0 animate-spin text-slate-600" aria-hidden />
-            Syncing channel…
+          <p className="flex w-full items-center justify-center gap-2 text-center text-sm text-[color:var(--ink-faint)]">
+            <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[color:var(--wax-red)]/80" aria-hidden />
+            Unrolling the dispatches…
           </p>
         )}
       </div>
