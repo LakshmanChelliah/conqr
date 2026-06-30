@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { Check, Copy, Hash, Radio, Users } from "lucide-react";
+import { Check, Copy, Eye, Hash, Radio, Users } from "lucide-react";
 import { shortRoomCode } from "@/lib/room-header-copy";
 import { LOBBY_WIDGET_SESSION } from "./lobby-styles";
 
@@ -12,9 +12,22 @@ type Props = {
   playerCount: number;
   copyDone: boolean;
   onCopyInvite: () => void;
+  /** Optional read-only share: same URL plus `?spectator=1`. */
+  onCopySpectator?: () => void;
+  /** True when the current viewer joined as a spectator. */
+  isSpectator?: boolean;
 };
 
-export function SessionBar({ roomId, status, error, playerCount, copyDone, onCopyInvite }: Props) {
+export function SessionBar({
+  roomId,
+  status,
+  error,
+  playerCount,
+  copyDone,
+  onCopyInvite,
+  onCopySpectator,
+  isSpectator,
+}: Props) {
   return (
     <motion.section
       initial={{ opacity: 0, y: 10 }}
@@ -68,9 +81,26 @@ export function SessionBar({ roomId, status, error, playerCount, copyDone, onCop
               )}
               {copyDone ? "Copied to clipboard" : "Copy invite link"}
             </button>
-            <p className="text-center text-[11px] text-[color:var(--ink-faint)] sm:text-right">
-              Copies the full URL · room id is in the address bar
+            {onCopySpectator && (
+              <button
+                type="button"
+                onClick={onCopySpectator}
+                className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-[color:var(--paper-stroke)] bg-[color:var(--parchment-inset)]/80 px-4 text-xs font-medium text-[color:var(--ink-strong)] shadow-sm transition hover:bg-[color:var(--parchment-deep)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--wax-gold)] sm:w-auto"
+                title="Spectators join read-only. Useful while a match is in progress."
+              >
+                <Eye className="h-3.5 w-3.5 text-[color:var(--wax-gold)]" aria-hidden />
+                Copy spectator link
+              </button>
+            )}
+            <p className="text-center text-[11px] leading-snug text-[color:var(--ink-faint)] sm:text-right">
+              Invite link seats new joiners; spectator link is read-only — useful once a match is in
+              progress or the lobby is full.
             </p>
+            {isSpectator && (
+              <p className="text-center text-[11px] font-medium text-[color:var(--wax-gold)] sm:text-right">
+                You&apos;re here as a spectator.
+              </p>
+            )}
           </div>
         </div>
 

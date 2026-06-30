@@ -68,13 +68,19 @@ export type UseGameSocket = {
 /**
  * Owns the PartyKit socket lifecycle, identity, snapshot, resume token, and
  * transient action-rejected toast surface for a single room.
+ *
+ * When `spectator` is true, the WebSocket includes `?spectator=1` so the
+ * PartyKit server can skip lobby seat creation. The client suppresses
+ * lobby-profile / Ready Up flows in the caller via the same flag.
  */
 export function useGameSocket({
   host,
   roomId,
+  spectator = false,
 }: {
   host: string;
   roomId: string;
+  spectator?: boolean;
 }): UseGameSocket {
   const [snapshot, setSnapshot] = useState<RoomSnapshot | null>(null);
   const [myConnectionId, setMyConnectionId] = useState<string | null>(null);
@@ -200,7 +206,11 @@ export function useGameSocket({
   }, [snapshot?.phase, roomId]);
 
   useEffect(() => {
-    const socket = new PartySocket({ host, room: roomId });
+    const socket = new PartySocket({
+      host,
+      room: roomId,
+      ...(spectator ? { query: { spectator: "1" } } : {}),
+    });
     socketRef.current = socket;
 
     const onOpen = () => setStatus("open");
@@ -290,11 +300,13 @@ export function useGameSocket({
       socket.close();
       socketRef.current = null;
     };
-  }, [host, roomId, pushHint]);
+  }, [host, roomId, pushHint, spectator]);
 
   // Auto-resume the seat as soon as the socket is open and we have a token,
   // unless the server already attached us to an active seat by connection id.
+  // Spectators never resume — the URL flag is an explicit "watch only" intent.
   useEffect(() => {
+    if (spectator) return;
     if (status !== "open" || !resumeMeta?.token) return;
     if (!snapshot || snapshot.phase === "lobby") return;
     if (resumeSentRef.current) return;
@@ -309,7 +321,7 @@ export function useGameSocket({
     }
     socket.send(JSON.stringify({ type: "resumeSeat", resumeToken: resumeMeta.token }));
     resumeSentRef.current = true;
-  }, [status, resumeMeta, snapshot, myConnectionId]);
+  }, [status, resumeMeta, snapshot, myConnectionId, spectator]);
 
   // Final cleanup safety net for the action-hint timer; the socket effect cleans
   // its own subscriptions but the toast timer outlives a remount.

@@ -19,6 +19,10 @@ type Props = {
   panelOpen: boolean;
   onPanelOpenChange: (open: boolean) => void;
   onCopyInvite: () => void;
+  /** Copies a `?spectator=1`-tagged URL for read-only sharing. */
+  onCopySpectator?: () => void;
+  /** True when the current viewer joined via the spectator link. */
+  isSpectator?: boolean;
   onEditSeat: () => void;
   onStartGame: () => void;
   onSetSettingsDraft: (
@@ -49,6 +53,8 @@ export function LobbyView({
   panelOpen,
   onPanelOpenChange,
   onCopyInvite,
+  onCopySpectator,
+  isSpectator,
   onEditSeat,
   onStartGame,
   onSetSettingsDraft,
@@ -68,6 +74,8 @@ export function LobbyView({
         playerCount={playerCount}
         copyDone={copyDone}
         onCopyInvite={onCopyInvite}
+        onCopySpectator={onCopySpectator}
+        isSpectator={isSpectator}
       />
       <LobbyRoster
         snapshot={snapshot}

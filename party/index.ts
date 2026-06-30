@@ -257,6 +257,13 @@ export default class Server implements Party.Server {
   private botRng = new Map<number, () => number>();
   /** Round-robin pointer into the bot callsign pool for new bots. */
   private nextBotCallsignIdx = 0;
+  /**
+   * Connections that joined with `?spectator=1`. They receive snapshots like
+   * any other socket but are never added to the lobby or to a player seat, so
+   * the host can share a read-only link without consuming a seat. Tracked here
+   * so `onClose` can avoid logging them as unexpected disconnects.
+   */
+  private spectatorIds = new Set<string>();
 
   constructor(readonly room: Party.Room) {}
 
@@ -427,8 +434,26 @@ export default class Server implements Party.Server {
     await this.scheduleNextAlarm();
   }
 
-  onConnect(conn: Party.Connection) {
-    if (!this.gameSession) {
+  onConnect(conn: Party.Connection, ctx: Party.ConnectionContext) {
+    /**
+     * Spectator connections opt in via `?spectator=1` (or `as=spectator`) on
+     * the websocket query string. They never take a seat — they're tracked in
+     * `spectatorIds` purely to silence the unknown-disconnect log later — and
+     * receive the same broadcast snapshots as players so the board renders
+     * read-only.
+     */
+    let isSpectator = false;
+    try {
+      const url = new URL(ctx.request.url);
+      const flag = url.searchParams.get("spectator") ?? url.searchParams.get("as");
+      isSpectator = flag === "1" || flag === "true" || flag === "spectator";
+    } catch {
+      isSpectator = false;
+    }
+
+    if (isSpectator) {
+      this.spectatorIds.add(conn.id);
+    } else if (!this.gameSession) {
       this.lobby.set(conn.id, {
         connectionId: conn.id,
         connectedAt: Date.now(),
@@ -447,6 +472,8 @@ export default class Server implements Party.Server {
   }
 
   async onClose(conn: Party.Connection) {
+    const wasSpectator = this.spectatorIds.delete(conn.id);
+
     if (!this.gameSession) {
       this.lobby.delete(conn.id);
       this.syncHostFromLobby();
@@ -465,6 +492,8 @@ export default class Server implements Party.Server {
       }
     } else if (victim) {
       console.warn("[risk] disconnect (non-active seat)", victim.playerIndex);
+    } else if (wasSpectator) {
+      console.warn("[risk] spectator disconnected", conn.id);
     } else {
       console.warn("[risk] disconnect (spectator or unknown connection)");
     }

@@ -48,6 +48,15 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
    * re-trigger the flow.
    */
   const quickmatchMode = searchParams?.get("quickmatch") === "bots";
+  /**
+   * `?spectator=1` is the explicit opt-in read-only flag: the WebSocket
+   * announces spectator intent on the query string so PartyKit skips lobby
+   * seat creation, and the client suppresses the profile / Ready Up modal.
+   */
+  const spectatorMode = (() => {
+    const v = searchParams?.get("spectator") ?? searchParams?.get("as");
+    return v === "1" || v === "true" || v === "spectator";
+  })();
   const {
     status,
     error,
@@ -67,7 +76,7 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
     sendTradeCards,
     sendAddBot,
     sendRemoveBot,
-  } = useGameSocket({ host, roomId });
+  } = useGameSocket({ host, roomId, spectator: spectatorMode });
 
   const prefersReducedMotion = useReducedMotion();
   const [callsignDraft, setCallsignDraft] = useState(() => readStoredCallsign());
@@ -324,6 +333,29 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
     })();
   }, []);
 
+  /**
+   * Build a spectator URL by appending `spectator=1` to the current location.
+   * Recipients of this link skip seat creation and watch read-only via the
+   * same WebSocket the server is already broadcasting to all connections.
+   */
+  const copySpectatorLink = useCallback(() => {
+    if (typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    url.searchParams.set("spectator", "1");
+    /** Strip query params unrelated to spectating so the link stays clean. */
+    url.searchParams.delete("quickmatch");
+    void (async () => {
+      const ok = await copyTextToClipboard(url.toString());
+      if (!ok) return;
+      setCopyDone(true);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => {
+        copyTimerRef.current = null;
+        setCopyDone(false);
+      }, 2000);
+    })();
+  }, []);
+
   const isLobby = snapshot?.phase === "lobby";
 
   const myLobbyRow = useMemo(
@@ -362,9 +394,15 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
   const header = roomHeaderCopy(snapshot?.phase);
 
   const needsFirstTimeSetup = Boolean(
-    isLobby && snapshot && status === "open" && myConnectionId && (!myLobbyRow || !myLobbyRow.profileApplied)
+    !spectatorMode &&
+      isLobby &&
+      snapshot &&
+      status === "open" &&
+      myConnectionId &&
+      (!myLobbyRow || !myLobbyRow.profileApplied)
   );
-  const setupModalOpen = (needsFirstTimeSetup && !firstTimeSetupDismissed) || seatEditorRequested;
+  const setupModalOpen =
+    (needsFirstTimeSetup && !firstTimeSetupDismissed) || (!spectatorMode && seatEditorRequested);
 
   return (
     <div className="flex flex-col gap-8">
@@ -399,6 +437,23 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
 
       <div className={`flex flex-col ${isLobby ? "gap-0" : "gap-6"}`}>
         <ActionHintToast message={actionHint} fullWidth={isLobby} />
+
+        {spectatorMode && snapshot && (
+          <div
+            role="status"
+            className="parchment-surface mx-auto flex w-full max-w-[min(100%,80rem)] items-start gap-3 rounded-xl border border-[color:var(--wax-gold)]/45 bg-[color:var(--wax-gold)]/10 px-4 py-3 text-xs text-[color:var(--ink-strong)] md:text-sm"
+          >
+            <span
+              aria-hidden
+              className="mt-0.5 inline-flex h-2 w-2 shrink-0 rounded-full bg-[color:var(--wax-gold)] shadow-[0_0_10px_rgba(168,114,26,0.5)]"
+            />
+            <p className="leading-snug">
+              <span className="font-semibold text-[color:var(--wax-gold)]">Spectator mode.</span> You can
+              watch the match in real time, but cannot take a seat or send actions. Drop the{" "}
+              <span className="font-mono">?spectator=1</span> from the URL to join a future lobby.
+            </p>
+          </div>
+        )}
 
         {snapshot && !isLobby && (
           <div className="relative mx-auto w-full max-w-[min(100%,80rem)] flex flex-col gap-4">
@@ -457,6 +512,8 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
               panelOpen={matchSettingsPanelOpen}
               onPanelOpenChange={setMatchSettingsPanelOpen}
               onCopyInvite={copyInvite}
+              onCopySpectator={copySpectatorLink}
+              isSpectator={spectatorMode}
               onEditSeat={() => setSeatEditorRequested(true)}
               onStartGame={sendStartGame}
               onSetSettingsDraft={(updater) =>
