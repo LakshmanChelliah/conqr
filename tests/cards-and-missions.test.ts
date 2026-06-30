@@ -133,6 +133,9 @@ function buildPlaying(
     lastCombat: null,
     winnerIndex: null,
     spinCreditNextTurn: Array(players).fill(false),
+    /** Fresh dice cursor per fixture so retried tests see independent rolls. */
+    matchSeed: Math.floor(Math.random() * 0xffffffff) >>> 0,
+    diceCursor: Math.floor(Math.random() * 0xffffffff) >>> 0,
     ...(rules.cardsEnabled
       ? {
           deck: [],

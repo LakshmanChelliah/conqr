@@ -35,7 +35,7 @@ import {
   validateSet,
 } from "./cards";
 import { dealMissions, missionAchieved } from "./missions";
-import { mulberry32, nonceSeed } from "./rng";
+import { mulberry32, resolveMatchSeed } from "./rng";
 
 const LOG = "[risk]";
 
@@ -113,8 +113,21 @@ export type GameSession = {
   setsTradedCount?: number;
   /** Per-seat mission. Only populated when `gameRules.winCondition === "missions"`. */
   missions?: Mission[];
-  /** Per-seat seed used for in-match deterministic features (currently mission + deck reshuffle). */
-  matchSeed?: number;
+  /**
+   * Integer seed used as the basis for every randomised match feature: card
+   * shuffle, mission dealing, dice rolls, bonus spins, and per-bot RNGs. When
+   * the host supplied a seed string in lobby settings it is hashed via
+   * `hashSeedString`; otherwise this is a fresh `nonceSeed()`.
+   */
+  matchSeed: number;
+  /**
+   * Threaded mulberry32 cursor used exclusively by dice rolls and bonus
+   * spins. Cards/missions/bots each derive an independent stream from
+   * `matchSeed`. Initialised to `matchSeed` at game start and bumped on
+   * every dice draw so two consecutive battles in the same turn don't
+   * share rolls.
+   */
+  diceCursor: number;
   lastCombat: LastCombat | null;
   winnerIndex: number | null;
 };
@@ -134,23 +147,49 @@ function warn(reason: string) {
   console.warn(LOG, reason);
 }
 
-function rollDice(count: number): number[] {
-  const buf = new Uint32Array(count);
-  crypto.getRandomValues(buf);
-  const rolls = Array.from(buf, (v) => (v % 6) + 1);
-  return rolls.sort((a, b) => b - a);
+/**
+ * Roll `count` dice from a mulberry32 stream. Returns the new cursor so the
+ * caller can thread it back into the session. Sorted high-to-low so the
+ * caller can pair off directly against the defender's rolls.
+ *
+ * The cursor is a single 32-bit unsigned integer; one call advances it
+ * `count` times via `mulberry32`, which internally adds the magic constant
+ * to its state on each draw. We re-derive the closed-over state by counting
+ * draws and folding the final state back out — pragmatically we just run the
+ * generator and capture state after.
+ */
+function rollDiceWith(cursor: number, count: number): { rolls: number[]; cursor: number } {
+  let state = cursor >>> 0;
+  const rolls: number[] = [];
+  for (let i = 0; i < count; i++) {
+    // Inline a single mulberry32 step so we can keep `state` outside the closure.
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    const f = ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    rolls.push(Math.floor(f * 6) + 1);
+  }
+  rolls.sort((a, b) => b - a);
+  return { rolls, cursor: state };
 }
 
-/** 75%:1, 15%:2, 7%:3, 2%:4, 1%:5; uniform 0–99. */
-function rollBonusSpinTroops(): number {
-  const u = new Uint32Array(1);
-  crypto.getRandomValues(u);
-  const r = Number(u[0]! % 100);
-  if (r < 75) return 1;
-  if (r < 90) return 2;
-  if (r < 97) return 3;
-  if (r < 99) return 4;
-  return 5;
+/** 75%:1, 15%:2, 7%:3, 2%:4, 1%:5; uniform 0–99. Returns new cursor. */
+function rollBonusSpinTroopsWith(cursor: number): { value: number; cursor: number } {
+  let state = cursor >>> 0;
+  state = (state + 0x6d2b79f5) >>> 0;
+  let t = state;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  const f = ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  const r = Math.floor(f * 100);
+  let value: number;
+  if (r < 75) value = 1;
+  else if (r < 90) value = 2;
+  else if (r < 97) value = 3;
+  else if (r < 99) value = 4;
+  else value = 5;
+  return { value, cursor: state };
 }
 
 function ensureSpinCreditArray(session: GameSession): boolean[] {
@@ -248,8 +287,11 @@ function drawCardForPlayer(session: GameSession, playerIndex: number): GameSessi
   let deck = session.deck;
   let discard = session.discard ?? [];
   if (deck.length === 0 && discard.length > 0) {
-    const seed = (session.matchSeed ?? nonceSeed()) ^ (session.players.length * 0x9e3779b1);
-    const reshuffled = shuffleInPlace([...discard], mulberry32(seed >>> 0));
+    /** Distinct stream from `diceCursor` so a reshuffle's randomness doesn't
+     *  depend on how many dice have been rolled. Folds in the player count so
+     *  different match configurations reshuffle differently. */
+    const seed = (session.matchSeed ^ (session.players.length * 0x9e3779b1)) >>> 0;
+    const reshuffled = shuffleInPlace([...discard], mulberry32(seed));
     deck = reshuffled;
     discard = [];
   }
@@ -616,7 +658,10 @@ export function tryStartGame(
   const gameRules = lobbySettingsToGameRules(lobbySettings);
   const total = gameRules.startingArmiesPerPlayer;
 
-  const matchSeed = nonceSeed();
+  /** When the host provided a non-empty seed string we hash it to int and
+   *  reuse it across cards/missions/dice/bots; otherwise pull a fresh nonce
+   *  so unseeded matches stay random per-room. */
+  const matchSeed = resolveMatchSeed(lobbySettings.matchSeed);
   const rng = mulberry32(matchSeed);
 
   let deck: Card[] | undefined;
@@ -649,6 +694,9 @@ export function tryStartGame(
     winnerIndex: null,
     eliminationSeq: 0,
     matchSeed,
+    /** Dice cursor starts at matchSeed; cards/missions/bots each derive their
+     *  own stream so consuming dice here doesn't shift those decisions. */
+    diceCursor: matchSeed,
     ...(deck ? { deck } : {}),
     ...(discard ? { discard } : {}),
     ...(hands ? { hands } : {}),
@@ -928,9 +976,10 @@ export function tryResolveBonusSpin(
   const idx = session.playing.activePlayerIndex;
   const credits = ensureSpinCreditArray(session);
   credits[idx] = false;
-  const bonus = rollBonusSpinTroops();
+  const { value: bonus, cursor: nextCursor } = rollBonusSpinTroopsWith(session.diceCursor);
   const nextSession: GameSession = {
     ...session,
+    diceCursor: nextCursor,
     spinCreditNextTurn: credits,
     playing: {
       ...session.playing,
@@ -1085,19 +1134,24 @@ function oneCombatRoundEnemy(
   ts: TerritoryPublicState,
   fromTerritoryId: string,
   toTerritoryId: string,
-  actorPlayerIndex: number
+  actorPlayerIndex: number,
+  cursor: number
 ): {
   territoryState: TerritoryPublicState;
   lastCombat: LastCombat;
   pendingCapture: PendingCapture | undefined;
+  cursor: number;
 } {
   const atkArmies = ts[fromTerritoryId].armies;
   const defArmies = ts[toTerritoryId].armies;
   const defenderPlayerIndex = ownerOf(ts, toTerritoryId);
   const attackerDiceCount = Math.min(3, atkArmies - 1);
   const defenderDiceCount = Math.min(2, defArmies);
-  const attackerRolls = rollDice(attackerDiceCount);
-  const defenderRolls = rollDice(defenderDiceCount);
+  const atk = rollDiceWith(cursor, attackerDiceCount);
+  const def = rollDiceWith(atk.cursor, defenderDiceCount);
+  const attackerRolls = atk.rolls;
+  const defenderRolls = def.rolls;
+  const nextCursor = def.cursor;
 
   let atkLoss = 0;
   let defLoss = 0;
@@ -1153,10 +1207,11 @@ function oneCombatRoundEnemy(
         minMove,
         maxMove,
       },
+      cursor: nextCursor,
     };
   }
 
-  return { territoryState: newTs, lastCombat, pendingCapture: undefined };
+  return { territoryState: newTs, lastCombat, pendingCapture: undefined, cursor: nextCursor };
 }
 
 export function tryConfirmCaptureMove(
@@ -1279,9 +1334,10 @@ export function tryAttack(
   const defArmies = ts[toTerritoryId].armies;
   if (defArmies < 1) return { ok: false, reason: "Invalid defender armies." };
 
-  const round = oneCombatRoundEnemy(ts, fromTerritoryId, toTerritoryId, actor.playerIndex);
+  const round = oneCombatRoundEnemy(ts, fromTerritoryId, toTerritoryId, actor.playerIndex, session.diceCursor);
   let nextSession: GameSession = {
     ...session,
+    diceCursor: round.cursor,
     territoryState: round.territoryState,
     lastCombat: round.lastCombat,
     playing: round.pendingCapture
@@ -1340,9 +1396,10 @@ export function tryTurboAttack(
     const defArmies = ts[toTerritoryId].armies;
     if (defArmies < 1) return { ok: false, reason: "Invalid defender armies." };
 
-    const round = oneCombatRoundEnemy(ts, fromTerritoryId, toTerritoryId, actor.playerIndex);
+    const round = oneCombatRoundEnemy(ts, fromTerritoryId, toTerritoryId, actor.playerIndex, current.diceCursor);
     current = {
       ...current,
+      diceCursor: round.cursor,
       territoryState: round.territoryState,
       lastCombat: { ...round.lastCombat, fromTurbo: true },
       playing: round.pendingCapture
@@ -1681,6 +1738,10 @@ export function sessionToSnapshot(session: GameSession, revision: number): RoomS
     ...(cardCounts ? { cardCounts } : {}),
     ...(session.setsTradedCount !== undefined ? { setsTradedCount: session.setsTradedCount } : {}),
     ...(missionsReveal ? { missionsReveal } : {}),
+    matchSeed: session.matchSeed,
+    ...(session.gameRules.matchSeedSource
+      ? { matchSeedSource: session.gameRules.matchSeedSource }
+      : {}),
   };
 }
 

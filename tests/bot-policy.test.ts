@@ -151,6 +151,9 @@ function buildPlayingBots(
     lastCombat: null,
     winnerIndex: null,
     spinCreditNextTurn: Array(bots.length).fill(false),
+    /** Fresh dice cursor per fixture so retried tests see independent rolls. */
+    matchSeed: Math.floor(Math.random() * 0xffffffff) >>> 0,
+    diceCursor: Math.floor(Math.random() * 0xffffffff) >>> 0,
     ...(rules.cardsEnabled
       ? {
           deck: [] as Card[],

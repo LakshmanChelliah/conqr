@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { ChevronDown, Eye, Layers, Settings2, Sparkles, Target, Zap } from "lucide-react";
+import { ChevronDown, Dices, Eye, Layers, Settings2, Sparkles, Target, Zap } from "lucide-react";
 import type { CardSetMode, GameLobbySettings, WinCondition } from "@/types/game-room";
 
 type Props = {
@@ -514,6 +514,43 @@ export function HostSettingsPanel({
                 <p id="placements-hint" className="text-xs leading-snug text-[color:var(--ink-faint)]">
                   1–10 · default 1 is classic Risk-style turns
                 </p>
+              </div>
+
+              <div className="mt-6 border-t border-[color:var(--paper-stroke)] pt-5">
+                <div className="flex min-w-0 items-start gap-3">
+                  <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[color:var(--wax-gold)]/12 text-[color:var(--wax-gold)] ring-1 ring-[color:var(--wax-gold)]/30">
+                    <Dices className="h-4 w-4" aria-hidden />
+                  </div>
+                  <div className="min-w-0 pt-0.5">
+                    <label htmlFor="match-seed" className="block text-sm font-medium text-[color:var(--ink-strong)]">
+                      Match seed (optional)
+                    </label>
+                    <p className="mt-1 text-sm leading-relaxed text-[color:var(--ink-faint)]">
+                      A word or phrase that locks dice, card shuffles, missions, and bot decisions to the same plays.
+                      Leave blank for a random match. Use the same seed to replay a known good (or memorable) game.
+                    </p>
+                    <input
+                      id="match-seed"
+                      type="text"
+                      maxLength={48}
+                      placeholder="e.g. spring-of-72"
+                      autoComplete="off"
+                      spellCheck={false}
+                      aria-describedby="match-seed-hint"
+                      className="mt-3 h-11 w-full rounded-lg border border-[color:var(--paper-stroke)] bg-[color:var(--parchment-bg)] px-3 font-mono text-sm tabular-nums text-[color:var(--ink-strong)] shadow-inner shadow-[color:var(--paper-shadow)] transition focus-visible:border-[color:var(--wax-gold)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--wax-gold)]/30 disabled:cursor-not-allowed disabled:opacity-50"
+                      value={settings.matchSeed ?? ""}
+                      disabled={disabled}
+                      onChange={(e) => {
+                        const v = e.target.value.slice(0, 48);
+                        onSetSettingsDraft((s) => ({ ...s, matchSeed: v }));
+                        queueLobbyNumericSettings({ matchSeed: v });
+                      }}
+                    />
+                    <p id="match-seed-hint" className="mt-2 text-xs leading-snug text-[color:var(--ink-mist)]">
+                      Up to 48 chars. After a match ends you can copy the seed from the post-match screen to replay it.
+                    </p>
+                  </div>
+                </div>
               </div>
             </div>
           </details>

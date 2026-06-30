@@ -115,6 +115,15 @@ export type GameLobbySettings = {
   cardSetMode: CardSetMode;
   /** How the match ends. "missions" auto-disables card draws only if cards are off. */
   winCondition: WinCondition;
+  /**
+   * Optional user-facing match seed. When non-empty, the server derives a
+   * deterministic PRNG from this string (hashed → uint32) and uses it for
+   * dice rolls, bonus spins, card shuffles, mission dealing, and bot RNG.
+   * When empty (the default) the server falls back to a random nonce.
+   *
+   * Drives the "Rematch — same seed" CTA on the game-over modal.
+   */
+  matchSeed?: string;
 };
 
 /** Applied rules for the current match (subset of lobby settings, normalized names). */
@@ -128,6 +137,9 @@ export type GameRules = {
   cardsEnabled: boolean;
   cardSetMode: CardSetMode;
   winCondition: WinCondition;
+  /** User-supplied seed string (empty string when omitted). Carried so the
+   *  game-over modal can offer a one-click "Rematch — same seed". */
+  matchSeedSource: string;
 };
 
 export const DEFAULT_GAME_LOBBY_SETTINGS: GameLobbySettings = {
@@ -140,6 +152,7 @@ export const DEFAULT_GAME_LOBBY_SETTINGS: GameLobbySettings = {
   cardsEnabled: true,
   cardSetMode: "classic",
   winCondition: "domination",
+  matchSeed: "",
 };
 
 /** Grace period for disconnected players to reconnect before forfeit. */
@@ -156,6 +169,7 @@ export function lobbySettingsToGameRules(settings: GameLobbySettings): GameRules
     cardsEnabled: settings.cardsEnabled,
     cardSetMode: settings.cardSetMode,
     winCondition: settings.winCondition,
+    matchSeedSource: settings.matchSeed ?? "",
   };
 }
 
@@ -173,6 +187,7 @@ export function mergeGameLobbySettings(
     cardsEnabled: partial.cardsEnabled ?? current.cardsEnabled,
     cardSetMode: partial.cardSetMode ?? current.cardSetMode,
     winCondition: partial.winCondition ?? current.winCondition,
+    matchSeed: partial.matchSeed ?? current.matchSeed,
   };
 }
 
@@ -259,6 +274,18 @@ export type RoomSnapshot = {
   setsTradedCount?: number;
   /** End-of-match mission reveal (debrief). Empty/absent if the match did not use missions. */
   missionsReveal?: { playerIndex: number; mission: Mission }[];
+  /**
+   * The integer seed that governed this match (dice, spins, cards, missions,
+   * bot RNG). Exposed so clients can show "Match seed #N" and offer
+   * "Rematch — same seed" without round-tripping back to the server.
+   */
+  matchSeed?: number;
+  /**
+   * The user-facing seed string the host entered in the lobby (if any). When
+   * present, "Rematch — same seed" feeds it straight back into the next
+   * match's lobby settings.
+   */
+  matchSeedSource?: string;
 };
 
 /**

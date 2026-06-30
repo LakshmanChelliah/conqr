@@ -23,3 +23,29 @@ export function nonceSeed(): number {
   crypto.getRandomValues(buf);
   return buf[0]!;
 }
+
+/**
+ * Hashes an arbitrary string to a stable 32-bit unsigned integer using the
+ * FNV-1a algorithm. Used to convert a host-provided seed string (e.g.
+ * "spring-of-72") into a numeric seed for `mulberry32`. Deterministic across
+ * runs and environments — the same string always returns the same int.
+ */
+export function hashSeedString(input: string): number {
+  let h = 0x811c9dc5; // FNV offset basis (32-bit)
+  for (let i = 0; i < input.length; i++) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 0x01000193); // FNV prime (32-bit)
+  }
+  return h >>> 0;
+}
+
+/**
+ * Resolves a host's seed input into a numeric seed: hashes a non-empty string,
+ * otherwise falls back to `nonceSeed()`. Centralised so the engine + bot RNG
+ * both derive seeds the same way.
+ */
+export function resolveMatchSeed(input: string | undefined): number {
+  const trimmed = (input ?? "").trim();
+  if (trimmed.length === 0) return nonceSeed();
+  return hashSeedString(trimmed);
+}

@@ -55,11 +55,19 @@ const EMOTE_RATE_LIMIT_WINDOW_MS = 10_000;
 const EMOTE_RATE_LIMIT_MAX = 4;
 const EMOTE_ID_SET: ReadonlySet<string> = new Set(EMOTE_IDS);
 
+/** Cap on the host's seed string. Long inputs are pure UX noise. */
+const MAX_SEED_LENGTH = 48;
+
 function sanitizeLobbySettings(s: GameLobbySettings): GameLobbySettings {
   const clamp = (v: number, lo: number, hi: number) =>
     Math.min(hi, Math.max(lo, Math.floor(Number.isFinite(v) ? v : lo)));
   const cardSetMode = s.cardSetMode === "fixed" ? "fixed" : "classic";
   const winCondition = s.winCondition === "missions" ? "missions" : "domination";
+  /** Strip control chars and clamp length; empty string ⇒ random nonce at startGame. */
+  const matchSeed =
+    typeof s.matchSeed === "string"
+      ? s.matchSeed.trim().replace(/[\u0000-\u001f]/g, "").slice(0, MAX_SEED_LENGTH)
+      : "";
   return {
     bonusSpinsEnabled: Boolean(s.bonusSpinsEnabled),
     territoriesPerSpinBonus: clamp(s.territoriesPerSpinBonus, 1, 10),
@@ -72,6 +80,7 @@ function sanitizeLobbySettings(s: GameLobbySettings): GameLobbySettings {
     cardsEnabled: s.cardsEnabled !== false,
     cardSetMode,
     winCondition,
+    matchSeed,
   };
 }
 

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { useReducedMotion } from "framer-motion";
 import { GameBattleView } from "@/components/game-battle-view";
@@ -39,6 +40,14 @@ function getPartyHost(): string | null {
 }
 
 function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
+  const searchParams = useSearchParams();
+  /**
+   * `?quickmatch=bots` lands the host into a pre-configured room: 3 Veteran
+   * bots are added and the match auto-starts as soon as the socket is ready.
+   * Detection is read once on mount so navigations within the room don't
+   * re-trigger the flow.
+   */
+  const quickmatchMode = searchParams?.get("quickmatch") === "bots";
   const {
     status,
     error,
@@ -186,6 +195,69 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
       if (gameOverTimerRef.current) clearTimeout(gameOverTimerRef.current);
     };
   }, []);
+
+  /**
+   * Quickmatch-vs-bots auto-flow. Runs at most once per visit:
+   *   1. wait for socket open + first lobby snapshot,
+   *   2. confirm this client is the host and the only seat,
+   *   3. confirm the host profile (callsign + color),
+   *   4. fan out 3 `addBot` messages (Veteran),
+   *   5. send `startGame` once the snapshot reflects 4 seats.
+   *
+   * State machine lives in a single ref so React re-renders don't reset
+   * progress. We gate every step on the latest server snapshot so a slow
+   * network or a duplicate render never double-fires.
+   */
+  const quickmatchStateRef = useRef<"idle" | "profiled" | "botsAdded" | "started">("idle");
+  useEffect(() => {
+    if (!quickmatchMode) return;
+    if (status !== "open" || !snapshot || !myConnectionId) return;
+    if (snapshot.phase !== "lobby") return;
+    const meRow = snapshot.players.find((p) => p.connectionId === myConnectionId);
+    if (!meRow) return;
+    /** Only fire when we are the sole human host of an empty room. */
+    if (snapshot.hostConnectionId !== myConnectionId) return;
+    const humans = snapshot.players.filter((p) => !p.isBot);
+    if (humans.length > 1) return;
+
+    if (quickmatchStateRef.current === "idle") {
+      if (!meRow.profileApplied) {
+        const callsign = (callsignDraft.trim().slice(0, MAX_CALLSIGN) || "Commander");
+        writeStoredCallsign(callsign);
+        writeStoredLobbyColor(colorDraft);
+        sendLobbyProfile(callsign, colorDraft);
+        return;
+      }
+      quickmatchStateRef.current = "profiled";
+    }
+    if (quickmatchStateRef.current === "profiled") {
+      const botCount = snapshot.players.filter((p) => p.isBot).length;
+      if (botCount < 3) {
+        /** Fan-out one bot per tick so the server processes them in order. */
+        sendAddBot("veteran");
+        return;
+      }
+      quickmatchStateRef.current = "botsAdded";
+    }
+    if (quickmatchStateRef.current === "botsAdded") {
+      /** Wait until the snapshot reflects exactly 4 ready seats before starting. */
+      const allReady = snapshot.players.every((p) => p.profileApplied);
+      if (snapshot.players.length >= 4 && allReady) {
+        sendStartGame();
+        quickmatchStateRef.current = "started";
+      }
+    }
+  }, [
+    quickmatchMode,
+    status,
+    snapshot,
+    myConnectionId,
+    callsignDraft,
+    colorDraft,
+    sendLobbyProfile,
+    sendAddBot,
+    sendStartGame,
+  ]);
 
   // Derived seat info.
   const mySeat = useMemo(() => {
@@ -358,6 +430,13 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
                 viewerWon={viewerWonTheMatch}
                 winnerDisplayName={winnerDisplayName}
                 onPlayAgain={sendReturnToLobby}
+                onRematchSameSeed={(seed) => {
+                  // Pin the next match's seed BEFORE handing control back to the
+                  // lobby; settings persist across returnToLobby so the host's
+                  // next "Start" reuses this exact dice/card/mission trajectory.
+                  sendLobbyGameSettings({ matchSeed: seed });
+                  sendReturnToLobby();
+                }}
                 onDismiss={() => setGameOverOverlayDismissed(true)}
               />
             )}
