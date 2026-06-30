@@ -14,7 +14,6 @@ import {
 } from "@/data/risk-board";
 import { CONTINENT_FILL, CONTINENT_STROKE, CONTINENT_UNDERLAY_LAYERS } from "@/lib/continent-underlay";
 import { PLAYER_TERRITORY_FILLS, STROKE_DEFAULT, UNCLAIMED_FILL } from "@/lib/player-colors";
-import { SPIN_BONUS_CAPTURES_REQUIRED } from "@/lib/spin-bonus-config";
 import type { RoomSnapshot } from "@/types/game-room";
 
 const VB = { w: 1200, h: 720 };
@@ -89,7 +88,7 @@ export function SpinBonusCaptureHud({
   const target =
     playing.spinBonusCaptureTarget ??
     snapshot.gameRules?.spinBonusCapturesRequired ??
-    SPIN_BONUS_CAPTURES_REQUIRED;
+    1;
   const cur = playing.capturesTowardSpinBonus ?? 0;
   const need = Math.max(0, target - cur);
 

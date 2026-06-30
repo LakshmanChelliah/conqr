@@ -1,0 +1,105 @@
+"use client";
+
+import { motion } from "framer-motion";
+import { Check, Copy, Hash, Radio, Users } from "lucide-react";
+import { shortRoomCode } from "@/lib/room-header-copy";
+import { LOBBY_WIDGET_SESSION } from "./lobby-styles";
+
+type Props = {
+  roomId: string;
+  status: "connecting" | "open" | "closed" | "error";
+  error: string | null;
+  playerCount: number;
+  copyDone: boolean;
+  onCopyInvite: () => void;
+};
+
+export function SessionBar({ roomId, status, error, playerCount, copyDone, onCopyInvite }: Props) {
+  return (
+    <motion.section
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.3 }}
+      aria-labelledby="lobby-session-heading"
+      className={`${LOBBY_WIDGET_SESSION} lg:col-span-2`}
+    >
+      <div
+        className="pointer-events-none absolute inset-0 opacity-[0.07]"
+        style={{
+          backgroundImage: `linear-gradient(rgba(148,163,184,0.3) 1px, transparent 1px), linear-gradient(90deg, rgba(148,163,184,0.3) 1px, transparent 1px)`,
+          backgroundSize: "24px 24px",
+        }}
+        aria-hidden
+      />
+      <div className="relative flex flex-col gap-6">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center rounded-md border border-cyan-500/25 bg-cyan-500/10 px-2 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-wider text-cyan-200/90">
+            Session
+          </span>
+          <span className="text-xs font-medium text-slate-500">Invite your squad</span>
+        </div>
+
+        <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between lg:gap-8">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2 text-slate-500">
+              <Hash className="h-4 w-4 shrink-0 text-cyan-500/70" aria-hidden />
+              <p id="lobby-session-heading" className="font-mono text-[10px] uppercase tracking-[0.28em]">
+                Room code
+              </p>
+            </div>
+            <p className="mt-2 break-all font-mono text-2xl font-semibold tracking-[0.12em] text-cyan-100 md:text-3xl md:tracking-[0.14em]">
+              {shortRoomCode(roomId)}
+            </p>
+            <p className="mt-3 max-w-md text-sm leading-relaxed text-slate-400">
+              Share the link from your browser bar so friends join this exact session. Everyone sees the same roster in
+              real time.
+            </p>
+          </div>
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:min-w-[200px] sm:items-end">
+            <button
+              type="button"
+              onClick={onCopyInvite}
+              className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-cyan-500/35 bg-cyan-500/10 px-5 text-sm font-semibold text-cyan-50 shadow-sm transition hover:bg-cyan-500/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-500/55 sm:w-auto md:min-h-11 md:text-sm"
+            >
+              {copyDone ? (
+                <Check className="h-4 w-4 text-emerald-400" aria-hidden />
+              ) : (
+                <Copy className="h-4 w-4 text-cyan-200/80" aria-hidden />
+              )}
+              {copyDone ? "Copied to clipboard" : "Copy invite link"}
+            </button>
+            <p className="text-center text-[11px] text-slate-500 sm:text-right">
+              Copies the full URL · room id is in the address bar
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 border-t border-white/10 pt-5">
+          <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-slate-950/60 px-3 py-2 text-xs font-medium text-slate-300 md:text-[11px]">
+            <span
+              className={`h-2 w-2 shrink-0 rounded-full ${
+                status === "open"
+                  ? "bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.6)]"
+                  : status === "connecting"
+                    ? "animate-pulse bg-amber-400"
+                    : "bg-red-400"
+              }`}
+              aria-hidden
+            />
+            <Radio className="h-3.5 w-3.5 opacity-70" aria-hidden />
+            {status === "open" ? "Connected" : status === "connecting" ? "Connecting…" : status}
+          </span>
+          <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-slate-950/60 px-3 py-2 text-xs font-medium text-slate-300 md:text-[11px]">
+            <Users className="h-3.5 w-3.5 text-slate-500" aria-hidden />
+            {playerCount} {playerCount === 1 ? "player" : "players"} in lobby
+          </span>
+          {error && (
+            <span className="text-xs font-medium text-red-300 md:text-[11px]" role="alert">
+              {error}
+            </span>
+          )}
+        </div>
+      </div>
+    </motion.section>
+  );
+}

@@ -79,14 +79,8 @@ export type GameSession = {
   winnerIndex: number | null;
 };
 
-/** Placements per player during setup (claim + stack each cost 1). Temp: 5 for fast local testing. */
-export const STARTING_ARMIES: Record<number, number> = {
-  2: 5,
-  3: 5,
-  4: 5,
-  5: 5,
-  6: 5,
-};
+/** Valid player counts at startGame; the actual per-player army budget lives in `gameRules.startingArmiesPerPlayer`. */
+export const SUPPORTED_PLAYER_COUNTS: ReadonlySet<number> = new Set([2, 3, 4, 5, 6]);
 
 export function emptyTerritoryState(): TerritoryPublicState {
   const s: TerritoryPublicState = {};
@@ -456,7 +450,7 @@ export function tryStartGame(
     warn(`startGame: bad player count ${n}`);
     return { ok: false, reason: "Need 2–6 players." };
   }
-  if (!STARTING_ARMIES[n]) {
+  if (!SUPPORTED_PLAYER_COUNTS.has(n)) {
     return { ok: false, reason: "Invalid player count." };
   }
   const sorted = [...lobby].sort((a, b) => a.connectedAt - b.connectedAt);
@@ -529,7 +523,7 @@ function transitionToPlaying(session: GameSession, ts: TerritoryPublicState): Ga
 }
 
 /**
- * setupClaim: each player starts with STARTING_ARMIES[n] placements.
+ * setupClaim: each player starts with `gameRules.startingArmiesPerPlayer` placements.
  * - unclaimed territory → claim with `count` armies (default 1), spends `count` from budget
  * - own territory → +1 army (spends 1); `count` is ignored
  * Turn passes to the next player who still has placements (wraps).
