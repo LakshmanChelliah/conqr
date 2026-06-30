@@ -54,6 +54,8 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
     queueLobbyNumericSettings,
     emoteEvents,
     sendEmote,
+    dossier,
+    sendTradeCards,
   } = useGameSocket({ host, roomId });
 
   const prefersReducedMotion = useReducedMotion();
@@ -336,6 +338,8 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
               emoteEvents={emoteEvents}
               onSendEmote={sendEmote}
               onOpenTutorial={openTutorial}
+              dossier={dossier}
+              onTradeCards={sendTradeCards}
             />
 
             <EliminatedOverlay

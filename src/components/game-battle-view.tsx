@@ -22,7 +22,13 @@ import { COMBAT_DICE_ROLL_MS, COMBAT_DICE_SPRING_SETTLE_MS, combatDiceFeedbackDe
 import { localBattleOutcome } from "@/lib/combat-outcome";
 import { computeAcceptableTerritoryIds } from "@/lib/map-acceptable-inputs";
 import { getMobileBattleGuidance } from "@/lib/mobile-battle-guidance";
-import type { ClientToServerMessage, EmoteId, RoomSnapshot } from "@/types/game-room";
+import { DossierPanel } from "@/components/dossier-panel";
+import type {
+  ClientToServerMessage,
+  EmoteId,
+  RoomSnapshot,
+  SeatDossier,
+} from "@/types/game-room";
 
 type Props = {
   snapshot: RoomSnapshot;
@@ -36,6 +42,10 @@ type Props = {
   onSendEmote?: (emoteId: EmoteId) => void;
   /** Re-opens the first-run tutorial overlay; rendered as a "?" affordance in the HUD. */
   onOpenTutorial?: () => void;
+  /** Private per-seat payload (hand + mission). Server unicasts when it changes. */
+  dossier?: SeatDossier | null;
+  /** Trade a 3-card set; consumer's server enforces validity. */
+  onTradeCards?: (cardIds: [string, string, string]) => void;
 };
 
 const MOBILE_CAPTURE_PROMPT_BUFFER_MS = 1250;
@@ -63,6 +73,8 @@ export function GameBattleView({
   emoteEvents,
   onSendEmote,
   onOpenTutorial,
+  dossier,
+  onTradeCards,
 }: Props) {
   const [mutedSeats, setMutedSeats] = useState<Set<number>>(() => new Set<number>());
   const toggleMute = useCallback((playerIndex: number) => {
@@ -676,6 +688,21 @@ export function GameBattleView({
           )}
         </div>
       </div>
+
+      {(snapshot.gameRules?.cardsEnabled || snapshot.gameRules?.winCondition === "missions") && (
+        <DossierPanel
+          snapshot={snapshot}
+          myPlayerIndex={myPlayerIndex}
+          hand={dossier?.hand ?? []}
+          mission={dossier?.mission}
+          isMyTurn={Boolean(
+            isMyTurn &&
+              (snapshot.playing?.subPhase === "reinforce" ||
+                snapshot.playing?.subPhase === "spin")
+          )}
+          onTrade={(ids) => onTradeCards?.(ids)}
+        />
+      )}
 
       <MatchStatsPanel snapshot={snapshot} />
 

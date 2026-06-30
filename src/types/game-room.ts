@@ -62,6 +62,22 @@ export type StandingRow = {
   displayName: string;
 };
 
+/**
+ * Risk-card bonus progression mode.
+ * - "classic": 4, 6, 8, 10, 12, 15, then +5 per subsequent set ("escalating").
+ * - "fixed": every set is worth a flat 8 armies (matches the "Mission" variant
+ *   that pairs with mission win conditions in classic Risk).
+ */
+export type CardSetMode = "classic" | "fixed";
+
+/**
+ * Match win condition.
+ * - "domination": world-domination only (existing behaviour).
+ * - "missions": every player draws a private mission at game start; first to
+ *   fulfil it wins. Domination + sole-survivor are still terminal fallbacks.
+ */
+export type WinCondition = "domination" | "missions";
+
 /** Host-configurable match options in lobby; applied when the game starts. */
 export type GameLobbySettings = {
   bonusSpinsEnabled: boolean;
@@ -82,6 +98,12 @@ export type GameLobbySettings = {
    * client-side); does not affect engine validation.
    */
   showThreatIndicators: boolean;
+  /** When true (default), captures earn Risk cards and trades grant set bonuses. */
+  cardsEnabled: boolean;
+  /** Bonus schedule for traded sets. Ignored when `cardsEnabled` is false. */
+  cardSetMode: CardSetMode;
+  /** How the match ends. "missions" auto-disables card draws only if cards are off. */
+  winCondition: WinCondition;
 };
 
 /** Applied rules for the current match (subset of lobby settings, normalized names). */
@@ -92,6 +114,9 @@ export type GameRules = {
   setupPlacementsPerTurn: number;
   turboAttackByDefault: boolean;
   showThreatIndicators: boolean;
+  cardsEnabled: boolean;
+  cardSetMode: CardSetMode;
+  winCondition: WinCondition;
 };
 
 export const DEFAULT_GAME_LOBBY_SETTINGS: GameLobbySettings = {
@@ -101,6 +126,9 @@ export const DEFAULT_GAME_LOBBY_SETTINGS: GameLobbySettings = {
   setupPlacementsPerTurn: 1,
   turboAttackByDefault: true,
   showThreatIndicators: false,
+  cardsEnabled: true,
+  cardSetMode: "classic",
+  winCondition: "domination",
 };
 
 /** Grace period for disconnected players to reconnect before forfeit. */
@@ -114,6 +142,9 @@ export function lobbySettingsToGameRules(settings: GameLobbySettings): GameRules
     setupPlacementsPerTurn: settings.setupPlacementsPerTurn,
     turboAttackByDefault: settings.turboAttackByDefault,
     showThreatIndicators: settings.showThreatIndicators,
+    cardsEnabled: settings.cardsEnabled,
+    cardSetMode: settings.cardSetMode,
+    winCondition: settings.winCondition,
   };
 }
 
@@ -128,8 +159,48 @@ export function mergeGameLobbySettings(
     setupPlacementsPerTurn: partial.setupPlacementsPerTurn ?? current.setupPlacementsPerTurn,
     turboAttackByDefault: partial.turboAttackByDefault ?? current.turboAttackByDefault,
     showThreatIndicators: partial.showThreatIndicators ?? current.showThreatIndicators,
+    cardsEnabled: partial.cardsEnabled ?? current.cardsEnabled,
+    cardSetMode: partial.cardSetMode ?? current.cardSetMode,
+    winCondition: partial.winCondition ?? current.winCondition,
   };
 }
+
+/**
+ * Risk-card symbol. Maps to the classic infantry / cavalry / artillery icons
+ * plus a wild symbol used only by the two wild cards in the deck.
+ */
+export type CardSymbol = "infantry" | "cavalry" | "artillery" | "wild";
+
+/**
+ * A single Risk card. Territory cards reference an existing `territoryId`;
+ * the two wild cards in the deck use `kind: "wild"` and have no territory.
+ */
+export type Card =
+  | { id: string; kind: "territory"; territoryId: string; symbol: Exclude<CardSymbol, "wild"> }
+  | { id: string; kind: "wild"; symbol: "wild" };
+
+/**
+ * Mission win conditions. Six variants, dealt at game start when the host
+ * enables the missions gamemode. See the engine for the exact predicates.
+ */
+export type Mission =
+  | { id: string; kind: "hold_two_continents"; continents: [string, string] }
+  | { id: string; kind: "hold_two_continents_plus_one"; continents: [string, string] }
+  | { id: string; kind: "hold_24_territories" }
+  | { id: string; kind: "hold_18_territories_two_armies" }
+  | { id: string; kind: "eliminate_seat"; targetPlayerIndex: number }
+  | { id: string; kind: "hold_three_continents" };
+
+/**
+ * Per-seat private payload (hand + mission). Mirrors the existing `seatSecret`
+ * unicast pattern: only the owning seat ever receives the actual cards.
+ */
+export type SeatDossier = {
+  /** Stable index of the receiving seat (server validates routing). */
+  playerIndex: number;
+  hand: Card[];
+  mission?: Mission;
+};
 
 export type RoomSnapshot = {
   roomId: string;
@@ -171,6 +242,12 @@ export type RoomSnapshot = {
   lobbyGameSettings?: GameLobbySettings;
   /** In-match rules (setup through ended) for HUD / consistency. */
   gameRules?: GameRules;
+  /** Public per-seat hand sizes (index aligns with `players`). Only present while cards are enabled in-match. */
+  cardCounts?: number[];
+  /** Number of completed card trades so far this match (drives "next set" preview in the dossier). */
+  setsTradedCount?: number;
+  /** End-of-match mission reveal (debrief). Empty/absent if the match did not use missions. */
+  missionsReveal?: { playerIndex: number; mission: Mission }[];
 };
 
 /**
@@ -233,7 +310,13 @@ export type ClientToServerMessage =
    * Any seated player (lobby or in-match). Server rate-limits per seat; never
    * mutates `gameSession` or bumps `revision`; broadcast as `emoteBroadcast`.
    */
-  | { type: "emote"; emoteId: EmoteId };
+  | { type: "emote"; emoteId: EmoteId }
+  /**
+   * Active player only, during own reinforce sub-phase. `cardIds` is a length-3
+   * subset of the sender's hand. Server validates set validity, adds the
+   * appropriate bonus to `reinforcementsRemaining`, and discards the cards.
+   */
+  | { type: "tradeCards"; cardIds: [string, string, string] };
 
 export type ServerToClientMessage =
   | { type: "snapshot"; snapshot: RoomSnapshot }
@@ -242,7 +325,9 @@ export type ServerToClientMessage =
   /** Unicast only: never broadcast; used to persist reconnect token client-side. */
   | { type: "seatSecret"; resumeToken: string; playerIndex: number }
   /** Broadcast: emote bursts (does not bump `revision` or mutate game state). */
-  | { type: "emoteBroadcast"; playerIndex: number; emoteId: EmoteId; atMs: number };
+  | { type: "emoteBroadcast"; playerIndex: number; emoteId: EmoteId; atMs: number }
+  /** Unicast: refreshed private payload (hand + mission) for the receiving seat. */
+  | { type: "seatDossier"; dossier: SeatDossier };
 
 /** @deprecated Use PlayerPublic: kept for gradual migration */
 export type RoomPlayerStub = Pick<PlayerPublic, "connectionId" | "connectedAt" | "displayName">;
