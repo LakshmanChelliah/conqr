@@ -2,6 +2,13 @@ export type GamePhase = "lobby" | "setupClaim" | "setupDeploy" | "playing" | "en
 
 export type PlayerStatus = "active" | "disconnected" | "forfeited" | "eliminated";
 
+/**
+ * AI opponent difficulty. Behaviour is implemented in `party/bot-policy.ts`
+ * and is deterministic given the bot's RNG (so a re-run with the same seed
+ * yields the same moves).
+ */
+export type BotDifficulty = "recruit" | "veteran" | "general";
+
 /** Authoritative player row: order in array is join order; playerIndex is stable seat. */
 export type PlayerPublic = {
   connectionId: string;
@@ -16,6 +23,10 @@ export type PlayerPublic = {
   eliminatedAt?: number;
   /** Server time (ms) when reconnect grace ends; only when status is disconnected. */
   reconnectDeadlineMs?: number;
+  /** True for AI-controlled seats; renders as a "BOT" pill in the roster. */
+  isBot?: boolean;
+  /** Difficulty band for bot seats; only meaningful when `isBot` is true. */
+  botDifficulty?: BotDifficulty;
 };
 
 /** ownerIndex -1 = unclaimed (during setup until the map is full). */
@@ -62,6 +73,22 @@ export type StandingRow = {
   displayName: string;
 };
 
+/**
+ * Risk-card bonus progression mode.
+ * - "classic": 4, 6, 8, 10, 12, 15, then +5 per subsequent set ("escalating").
+ * - "fixed": every set is worth a flat 8 armies (matches the "Mission" variant
+ *   that pairs with mission win conditions in classic Risk).
+ */
+export type CardSetMode = "classic" | "fixed";
+
+/**
+ * Match win condition.
+ * - "domination": world-domination only (existing behaviour).
+ * - "missions": every player draws a private mission at game start; first to
+ *   fulfil it wins. Domination + sole-survivor are still terminal fallbacks.
+ */
+export type WinCondition = "domination" | "missions";
+
 /** Host-configurable match options in lobby; applied when the game starts. */
 export type GameLobbySettings = {
   bonusSpinsEnabled: boolean;
@@ -76,6 +103,27 @@ export type GameLobbySettings = {
    * Set false for classic single-roll until each player turns turbo on.
    */
   turboAttackByDefault: boolean;
+  /**
+   * Opt-in: when on, the map pulses faint red rings on your borders where an
+   * adjacent enemy stack outsizes yours by 2+ armies. Pure UX (computed
+   * client-side); does not affect engine validation.
+   */
+  showThreatIndicators: boolean;
+  /** When true (default), captures earn Risk cards and trades grant set bonuses. */
+  cardsEnabled: boolean;
+  /** Bonus schedule for traded sets. Ignored when `cardsEnabled` is false. */
+  cardSetMode: CardSetMode;
+  /** How the match ends. "missions" auto-disables card draws only if cards are off. */
+  winCondition: WinCondition;
+  /**
+   * Optional user-facing match seed. When non-empty, the server derives a
+   * deterministic PRNG from this string (hashed → uint32) and uses it for
+   * dice rolls, bonus spins, card shuffles, mission dealing, and bot RNG.
+   * When empty (the default) the server falls back to a random nonce.
+   *
+   * Drives the "Rematch — same seed" CTA on the game-over modal.
+   */
+  matchSeed?: string;
 };
 
 /** Applied rules for the current match (subset of lobby settings, normalized names). */
@@ -85,6 +133,13 @@ export type GameRules = {
   startingArmiesPerPlayer: number;
   setupPlacementsPerTurn: number;
   turboAttackByDefault: boolean;
+  showThreatIndicators: boolean;
+  cardsEnabled: boolean;
+  cardSetMode: CardSetMode;
+  winCondition: WinCondition;
+  /** User-supplied seed string (empty string when omitted). Carried so the
+   *  game-over modal can offer a one-click "Rematch — same seed". */
+  matchSeedSource: string;
 };
 
 export const DEFAULT_GAME_LOBBY_SETTINGS: GameLobbySettings = {
@@ -93,6 +148,11 @@ export const DEFAULT_GAME_LOBBY_SETTINGS: GameLobbySettings = {
   startingArmiesPerPlayer: 8,
   setupPlacementsPerTurn: 1,
   turboAttackByDefault: true,
+  showThreatIndicators: false,
+  cardsEnabled: true,
+  cardSetMode: "classic",
+  winCondition: "domination",
+  matchSeed: "",
 };
 
 /** Grace period for disconnected players to reconnect before forfeit. */
@@ -105,6 +165,11 @@ export function lobbySettingsToGameRules(settings: GameLobbySettings): GameRules
     startingArmiesPerPlayer: settings.startingArmiesPerPlayer,
     setupPlacementsPerTurn: settings.setupPlacementsPerTurn,
     turboAttackByDefault: settings.turboAttackByDefault,
+    showThreatIndicators: settings.showThreatIndicators,
+    cardsEnabled: settings.cardsEnabled,
+    cardSetMode: settings.cardSetMode,
+    winCondition: settings.winCondition,
+    matchSeedSource: settings.matchSeed ?? "",
   };
 }
 
@@ -118,8 +183,85 @@ export function mergeGameLobbySettings(
     startingArmiesPerPlayer: partial.startingArmiesPerPlayer ?? current.startingArmiesPerPlayer,
     setupPlacementsPerTurn: partial.setupPlacementsPerTurn ?? current.setupPlacementsPerTurn,
     turboAttackByDefault: partial.turboAttackByDefault ?? current.turboAttackByDefault,
+    showThreatIndicators: partial.showThreatIndicators ?? current.showThreatIndicators,
+    cardsEnabled: partial.cardsEnabled ?? current.cardsEnabled,
+    cardSetMode: partial.cardSetMode ?? current.cardSetMode,
+    winCondition: partial.winCondition ?? current.winCondition,
+    matchSeed: partial.matchSeed ?? current.matchSeed,
   };
 }
+
+/**
+ * Risk-card symbol. Maps to the classic infantry / cavalry / artillery icons
+ * plus a wild symbol used only by the two wild cards in the deck.
+ */
+export type CardSymbol = "infantry" | "cavalry" | "artillery" | "wild";
+
+/**
+ * A single Risk card. Territory cards reference an existing `territoryId`;
+ * the two wild cards in the deck use `kind: "wild"` and have no territory.
+ */
+export type Card =
+  | { id: string; kind: "territory"; territoryId: string; symbol: Exclude<CardSymbol, "wild"> }
+  | { id: string; kind: "wild"; symbol: "wild" };
+
+/**
+ * Mission win conditions. Six variants, dealt at game start when the host
+ * enables the missions gamemode. See the engine for the exact predicates.
+ */
+export type Mission =
+  | { id: string; kind: "hold_two_continents"; continents: [string, string] }
+  | { id: string; kind: "hold_two_continents_plus_one"; continents: [string, string] }
+  | { id: string; kind: "hold_24_territories" }
+  | { id: string; kind: "hold_18_territories_two_armies" }
+  | { id: string; kind: "eliminate_seat"; targetPlayerIndex: number }
+  | { id: string; kind: "hold_three_continents" };
+
+/**
+ * Per-seat private payload (hand + mission). Mirrors the existing `seatSecret`
+ * unicast pattern: only the owning seat ever receives the actual cards.
+ */
+export type SeatDossier = {
+  /** Stable index of the receiving seat (server validates routing). */
+  playerIndex: number;
+  hand: Card[];
+  mission?: Mission;
+};
+
+/**
+ * Accumulated per-match counters. Index aligns with `players` in the
+ * snapshot. Updated by the engine after every relevant action and surfaced on
+ * the snapshot so the post-match debrief (and the live HUD if we want it
+ * there later) can render without round-tripping.
+ *
+ * `dice-luck` is left for the client to derive from these counters:
+ * `(defenderLossesInflicted - attackerLossesSuffered) / battles` is a fine
+ * coarse signal without baking probability tables into the engine.
+ */
+export type MatchStats = {
+  /** Territories captured this match, counted on the move that took ownership. */
+  capturesByPlayer: number[];
+  /** Battles (one engine combat round) the seat fought, on either side. */
+  battlesByPlayer: number[];
+  /** Total attacker losses suffered by this seat in offensive combats. */
+  attackerLossesByPlayer: number[];
+  /** Total defender losses inflicted on this seat when defending. */
+  defenderLossesByPlayer: number[];
+  /** Number of completed card-set trades by this seat. */
+  cardsTradedByPlayer: number[];
+  /**
+   * Largest single combat by combined losses. Tracks the headline scrap so
+   * the debrief can spotlight "Biggest battle: Egypt vs East Africa, 14
+   * armies down".
+   */
+  biggestBattle?: {
+    attackerIndex: number;
+    defenderIndex: number;
+    fromTerritoryId: string;
+    toTerritoryId: string;
+    combinedLosses: number;
+  };
+};
 
 export type RoomSnapshot = {
   roomId: string;
@@ -161,7 +303,53 @@ export type RoomSnapshot = {
   lobbyGameSettings?: GameLobbySettings;
   /** In-match rules (setup through ended) for HUD / consistency. */
   gameRules?: GameRules;
+  /** Public per-seat hand sizes (index aligns with `players`). Only present while cards are enabled in-match. */
+  cardCounts?: number[];
+  /** Number of completed card trades so far this match (drives "next set" preview in the dossier). */
+  setsTradedCount?: number;
+  /** End-of-match mission reveal (debrief). Empty/absent if the match did not use missions. */
+  missionsReveal?: { playerIndex: number; mission: Mission }[];
+  /**
+   * The integer seed that governed this match (dice, spins, cards, missions,
+   * bot RNG). Exposed so clients can show "Match seed #N" and offer
+   * "Rematch — same seed" without round-tripping back to the server.
+   */
+  matchSeed?: number;
+  /**
+   * The user-facing seed string the host entered in the lobby (if any). When
+   * present, "Rematch — same seed" feeds it straight back into the next
+   * match's lobby settings.
+   */
+  matchSeedSource?: string;
+  /** Accumulated match counters (battles, captures, cards, biggest battle). */
+  matchStats?: MatchStats;
 };
+
+/**
+ * Stable emote glyph identifiers. Adding a new emote is safe (old clients
+ * render an unknown id as a generic glyph); removing or repurposing one is a
+ * breaking change.
+ */
+export type EmoteId =
+  | "gg"
+  | "salute"
+  | "taunt"
+  | "cunning"
+  | "mercy"
+  | "steady"
+  | "banzai"
+  | "curse";
+
+export const EMOTE_IDS: ReadonlyArray<EmoteId> = [
+  "gg",
+  "salute",
+  "taunt",
+  "cunning",
+  "mercy",
+  "steady",
+  "banzai",
+  "curse",
+];
 
 export type ClientToServerMessage =
   | { type: "setName"; name: string }
@@ -192,14 +380,39 @@ export type ClientToServerMessage =
   /** Surrender the current match; connection stays open for spectating. */
   | { type: "forfeit" }
   /** Reclaim seat after disconnect using token from seatSecret (in-match). */
-  | { type: "resumeSeat"; resumeToken: string };
+  | { type: "resumeSeat"; resumeToken: string }
+  /**
+   * Any seated player (lobby or in-match). Server rate-limits per seat; never
+   * mutates `gameSession` or bumps `revision`; broadcast as `emoteBroadcast`.
+   */
+  | { type: "emote"; emoteId: EmoteId }
+  /**
+   * Active player only, during own reinforce sub-phase. `cardIds` is a length-3
+   * subset of the sender's hand. Server validates set validity, adds the
+   * appropriate bonus to `reinforcementsRemaining`, and discards the cards.
+   */
+  | { type: "tradeCards"; cardIds: [string, string, string] }
+  /**
+   * Host only, lobby only. Inserts a new bot seat at the next available index
+   * with the requested difficulty. Server caps the lobby at 6 seats total.
+   */
+  | { type: "addBot"; difficulty: BotDifficulty }
+  /**
+   * Host only, lobby only. Removes the bot seat at `playerIndex`. Humans
+   * cannot be removed via this message — they leave by disconnecting.
+   */
+  | { type: "removeBot"; playerIndex: number };
 
 export type ServerToClientMessage =
   | { type: "snapshot"; snapshot: RoomSnapshot }
   | { type: "assignedId"; connectionId: string }
   | { type: "actionRejected"; reason: string }
   /** Unicast only: never broadcast; used to persist reconnect token client-side. */
-  | { type: "seatSecret"; resumeToken: string; playerIndex: number };
+  | { type: "seatSecret"; resumeToken: string; playerIndex: number }
+  /** Broadcast: emote bursts (does not bump `revision` or mutate game state). */
+  | { type: "emoteBroadcast"; playerIndex: number; emoteId: EmoteId; atMs: number }
+  /** Unicast: refreshed private payload (hand + mission) for the receiving seat. */
+  | { type: "seatDossier"; dossier: SeatDossier };
 
 /** @deprecated Use PlayerPublic: kept for gradual migration */
 export type RoomPlayerStub = Pick<PlayerPublic, "connectionId" | "connectedAt" | "displayName">;

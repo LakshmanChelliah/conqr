@@ -1,24 +1,172 @@
 @import "tailwindcss";
 
 :root {
-  --background: #020617;
-  --foreground: #f1f5f9;
+  /* === Parchment (default) === */
+  --parchment-bg: #f3e7c4;
+  --parchment-inset: #ecdcb1;
+  --parchment-deep: #e3cf9b;
+  --parchment-edge: #c8ad75;
+  --ink: #221608;
+  --ink-strong: #1a1006;
+  --ink-faint: #6b4a25;
+  --ink-mist: #9a7b50;
+  --wax-red: #9b1c1c;
+  --wax-red-bright: #b22020;
+  --wax-gold: #a37418;
+  --wax-emerald: #2c6b3a;
+  --seal-shadow: rgba(31, 18, 9, 0.45);
+  --paper-shadow: rgba(85, 60, 24, 0.22);
+  --paper-stroke: rgba(78, 52, 24, 0.55);
+
+  /* === Command (alt) tokens — preserved for the toggle === */
+  --command-bg: #020617;
+  --command-fg: #f1f5f9;
   --accent-cyan: #22d3ee;
   --accent-violet: #a78bfa;
   --accent-emerald: #34d399;
   --accent-amber: #fbbf24;
   --accent-rose: #fb7185;
+
+  /* === Active theme bindings — overridden by html[data-theme="command"] === */
+  --background: var(--parchment-bg);
+  --foreground: var(--ink);
+  --surface: var(--parchment-inset);
+  --surface-strong: var(--parchment-deep);
+  --surface-border: var(--paper-stroke);
+  --accent: var(--wax-red);
+  --accent-strong: var(--wax-red-bright);
+  --muted-text: var(--ink-faint);
+}
+
+html[data-theme="command"] {
+  /* Remap every token a component might pull from. CSS variables let the
+   * parchment markup keep its semantic class names while the command theme
+   * silently swaps in cool / neon equivalents. */
+  --parchment-bg: #050b1a;
+  --parchment-inset: rgba(15, 23, 42, 0.6);
+  --parchment-deep: rgba(15, 23, 42, 0.85);
+  --parchment-edge: rgba(8, 13, 25, 1);
+  --ink: #e2e8f0;
+  --ink-strong: #f8fafc;
+  --ink-faint: #94a3b8;
+  --ink-mist: #64748b;
+  --wax-red: #22d3ee;
+  --wax-red-bright: #67e8f9;
+  --wax-gold: #facc15;
+  --wax-emerald: #34d399;
+  --seal-shadow: rgba(34, 211, 238, 0.45);
+  --paper-shadow: rgba(34, 211, 238, 0.18);
+  --paper-stroke: rgba(148, 163, 184, 0.22);
+
+  --background: var(--command-bg);
+  --foreground: var(--command-fg);
+  --surface: rgba(15, 23, 42, 0.5);
+  --surface-strong: rgba(15, 23, 42, 0.75);
+  --surface-border: rgba(255, 255, 255, 0.1);
+  --accent: var(--accent-cyan);
+  --accent-strong: var(--accent-cyan);
+  --muted-text: rgba(148, 163, 184, 0.85);
+}
+
+html[data-theme="command"] .parchment-surface,
+html[data-theme="command"] .parchment-surface-strong,
+html[data-theme="command"] .parchment-inset-card {
+  /* Strip the ivory inset highlight and warm umber shadows so the parchment
+   * helpers read as cool glass panels instead of cream paper. */
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    inset 0 -16px 32px -22px rgba(34, 211, 238, 0.12),
+    0 8px 32px -18px rgba(0, 0, 0, 0.55);
+  background-image: none;
+  background-color: rgba(15, 23, 42, 0.65);
+}
+
+html[data-theme="command"] .parchment-surface-strong {
+  background-color: rgba(15, 23, 42, 0.82);
+}
+
+html[data-theme="command"] .parchment-inset-card {
+  background-color: rgba(8, 13, 25, 0.5);
+}
+
+html[data-theme="command"] .ink-shadow {
+  text-shadow: 0 0 18px rgba(34, 211, 238, 0.45);
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-parchment-bg: var(--parchment-bg);
+  --color-parchment-inset: var(--parchment-inset);
+  --color-parchment-deep: var(--parchment-deep);
+  --color-parchment-edge: var(--parchment-edge);
+  --color-ink: var(--ink);
+  --color-ink-strong: var(--ink-strong);
+  --color-ink-faint: var(--ink-faint);
+  --color-ink-mist: var(--ink-mist);
+  --color-wax-red: var(--wax-red);
+  --color-wax-gold: var(--wax-gold);
+  --color-wax-emerald: var(--wax-emerald);
+  --font-sans: var(--font-body), var(--font-geist-sans), system-ui, sans-serif;
+  --font-serif: var(--font-display), var(--font-body), Georgia, "Times New Roman", serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
 }
 
 body {
-  background: var(--background);
+  background-color: var(--background);
   color: var(--foreground);
-  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  font-family: var(--font-body), var(--font-geist-sans), system-ui, sans-serif;
+}
+
+html[data-theme="parchment"] body {
+  /* Subtle aged-paper fiber + warm vignette */
+  background-image:
+    radial-gradient(ellipse at top, rgba(243, 226, 184, 0.7) 0%, transparent 60%),
+    radial-gradient(ellipse at bottom right, rgba(200, 168, 110, 0.4) 0%, transparent 65%),
+    repeating-radial-gradient(circle at 30% 20%, rgba(140, 100, 50, 0.04) 0px, transparent 2px, transparent 4px),
+    repeating-linear-gradient(45deg, rgba(110, 70, 30, 0.03) 0 1px, transparent 1px 7px);
+  background-attachment: fixed;
+}
+
+/* ---------- Parchment helpers ---------- */
+.parchment-surface {
+  background-color: var(--parchment-inset);
+  background-image:
+    radial-gradient(circle at 12% 10%, rgba(140, 100, 50, 0.06) 0px, transparent 22%),
+    radial-gradient(circle at 88% 80%, rgba(140, 100, 50, 0.06) 0px, transparent 24%);
+  border: 1px solid var(--paper-stroke);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 248, 220, 0.6),
+    inset 0 -22px 40px -28px rgba(110, 70, 30, 0.45),
+    0 4px 24px -16px var(--paper-shadow);
+}
+
+.parchment-surface-strong {
+  background-color: var(--parchment-deep);
+  border: 1px solid var(--paper-stroke);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 248, 220, 0.6),
+    inset 0 -22px 40px -28px rgba(110, 70, 30, 0.6),
+    0 6px 28px -18px var(--paper-shadow);
+}
+
+.parchment-inset-card {
+  background-color: rgba(245, 234, 198, 0.55);
+  border: 1px solid rgba(120, 80, 30, 0.32);
+  box-shadow: inset 0 1px 0 rgba(255, 252, 230, 0.5), inset 0 -8px 16px -10px rgba(120, 80, 30, 0.18);
+}
+
+.display-serif {
+  font-family: var(--font-display), Georgia, "Times New Roman", serif;
+  letter-spacing: 0.01em;
+}
+
+.ink-shadow {
+  text-shadow: 0 1px 0 rgba(255, 248, 220, 0.55), 0 0 1px rgba(31, 18, 9, 0.15);
+}
+
+/* ---------- Command (dark) parity for body bg ---------- */
+html[data-theme="command"] body {
+  background-color: var(--command-bg);
+  background-image: none;
 }

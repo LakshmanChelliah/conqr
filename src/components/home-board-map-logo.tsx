@@ -16,20 +16,20 @@ const MAP_EDGE_PAD = 14;
 const PACIFIC_WRAP_TERRITORY_IDS = new Set(["alaska", "kamchatka"]);
 
 const CROSS_LINK_STROKE = {
-  stroke: "rgba(94, 234, 212, 0.35)",
+  stroke: "rgba(110, 60, 22, 0.55)",
   strokeWidth: 1.5,
-  strokeDasharray: "5 6",
+  strokeDasharray: "5 7",
   strokeLinecap: "round" as const,
 };
 
-/** Slightly stronger than live-game underlay so hexes read when scaled down. */
+/** Sepia-warm overlays per continent so the mini map echoes the parchment aesthetic. */
 const LOGO_HEX_FILL: Record<ContinentId, string> = {
-  north_america: "rgba(59, 130, 246, 0.48)",
-  south_america: "rgba(34, 197, 94, 0.42)",
-  europe: "rgba(168, 85, 247, 0.45)",
-  africa: "rgba(234, 179, 8, 0.4)",
-  asia: "rgba(248, 113, 113, 0.4)",
-  australia: "rgba(45, 212, 191, 0.45)",
+  north_america: "rgba(176, 96, 38, 0.36)",
+  south_america: "rgba(120, 84, 38, 0.36)",
+  europe: "rgba(150, 86, 60, 0.36)",
+  africa: "rgba(184, 138, 50, 0.38)",
+  asia: "rgba(140, 60, 38, 0.36)",
+  australia: "rgba(96, 110, 56, 0.36)",
 };
 
 function centroid(path: string): [number, number] {
@@ -60,8 +60,8 @@ export function HomeBoardMapLogo({ className = "", compact = false }: HomeBoardM
     ? "max-w-[min(100%,19rem)] sm:max-w-[min(100%,22rem)] md:w-full md:max-w-none"
     : "max-w-[min(100%,19rem)]";
   const captionClass = compact
-    ? "mt-1 text-center font-mono text-[9px] uppercase tracking-[0.22em] text-slate-500 md:mt-2 md:text-left md:text-[10px] md:tracking-[0.28em]"
-    : "mt-2 text-center font-mono text-[10px] uppercase tracking-[0.28em] text-slate-500";
+    ? "mt-1 text-center font-mono text-[9px] uppercase tracking-[0.22em] text-[color:var(--ink-faint)] md:mt-2 md:text-left md:text-[10px] md:tracking-[0.28em]"
+    : "mt-2 text-center font-mono text-[10px] uppercase tracking-[0.28em] text-[color:var(--ink-faint)]";
 
   return (
     <motion.div
@@ -72,11 +72,26 @@ export function HomeBoardMapLogo({ className = "", compact = false }: HomeBoardM
     >
       <div
         role="img"
-        className="relative overflow-hidden rounded-2xl border border-amber-500/25 bg-slate-950/80 shadow-[0_0_0_1px_rgba(251,191,36,0.08),0_24px_48px_-12px_rgba(0,0,0,0.55),0_0_40px_-8px_rgba(34,211,238,0.25)] ring-1 ring-white/5"
+        className="parchment-surface-strong relative overflow-hidden rounded-2xl"
         aria-label="Preview of the world map you play on: 42 territories across six continents."
       >
         <div className="aspect-[1200/720] w-full">
           <svg viewBox={`0 0 ${VB.w} ${VB.h}`} className="h-full w-full" aria-hidden>
+            <defs>
+              <radialGradient id="home-paper-glow" cx="48%" cy="42%" r="78%">
+                <stop offset="0%" stopColor="#f6ecca" />
+                <stop offset="60%" stopColor="#ecdcb1" />
+                <stop offset="100%" stopColor="#d3b87f" />
+              </radialGradient>
+              <filter id="home-paper-fiber" x="0" y="0" width="100%" height="100%">
+                <feTurbulence type="fractalNoise" baseFrequency="1.4" numOctaves="2" seed="9" stitchTiles="stitch" />
+                <feColorMatrix values="0 0 0 0 0.45  0 0 0 0 0.30  0 0 0 0 0.12  0 0 0 0.08 0" />
+                <feComposite in2="SourceGraphic" operator="in" />
+              </filter>
+            </defs>
+            <rect width={VB.w} height={VB.h} fill="url(#home-paper-glow)" />
+            <rect width={VB.w} height={VB.h} fill="rgba(180, 130, 60, 0.12)" filter="url(#home-paper-fiber)" />
+            <rect x="0" y="0" width={VB.w} height={VB.h} fill="none" stroke="rgba(80, 50, 20, 0.38)" strokeWidth="6" />
             <g>
               {CONTINENT_UNDERLAY_LAYERS.map((layer) =>
                 layer.d ? (
@@ -132,7 +147,13 @@ export function HomeBoardMapLogo({ className = "", compact = false }: HomeBoardM
             </g>
           </svg>
         </div>
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-slate-950/40 to-transparent" />
+        <div
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-1/3"
+          style={{
+            background: "linear-gradient(to top, rgba(110, 70, 30, 0.30), transparent)",
+          }}
+          aria-hidden
+        />
       </div>
       <p className={captionClass}>42 territories · 6 continents</p>
     </motion.div>

@@ -83,8 +83,6 @@ function hullForTerritories(territories: Territory[]): string {
   if (pts.length === 0) return "";
   if (pts.length === 2) {
     const [a, b] = pts as [[number, number], [number, number]];
-    const mx = (a[0] + b[0]) / 2;
-    const my = (a[1] + b[1]) / 2;
     const dx = b[0] - a[0];
     const dy = b[1] - a[1];
     const len = Math.hypot(dx, dy) || 1;
@@ -102,23 +100,28 @@ function hullForTerritories(territories: Territory[]): string {
   return pointsToSvgPath(padded);
 }
 
-/** Map underlay tints: same hues as in the legend. */
+/**
+ * Map underlay tints — sepia-warm overlays sitting on aged parchment.
+ *
+ * Each continent gets its own ink wash so the eye can group territories at a
+ * glance without the high-saturation neon used in the command palette.
+ */
 export const CONTINENT_FILL: Record<ContinentId, string> = {
-  north_america: "rgba(59, 130, 246, 0.14)",
-  south_america: "rgba(34, 197, 94, 0.12)",
-  europe: "rgba(168, 85, 247, 0.14)",
-  africa: "rgba(234, 179, 8, 0.12)",
-  asia: "rgba(248, 113, 113, 0.11)",
-  australia: "rgba(45, 212, 191, 0.14)",
+  north_america: "rgba(176, 96, 38, 0.22)",
+  south_america: "rgba(120, 84, 38, 0.22)",
+  europe: "rgba(150, 86, 60, 0.22)",
+  africa: "rgba(184, 138, 50, 0.24)",
+  asia: "rgba(140, 60, 38, 0.22)",
+  australia: "rgba(96, 110, 56, 0.22)",
 };
 
 export const CONTINENT_STROKE: Record<ContinentId, string> = {
-  north_america: "rgba(59, 130, 246, 0.22)",
-  south_america: "rgba(34, 197, 94, 0.2)",
-  europe: "rgba(168, 85, 247, 0.22)",
-  africa: "rgba(234, 179, 8, 0.2)",
-  asia: "rgba(248, 113, 113, 0.18)",
-  australia: "rgba(45, 212, 191, 0.22)",
+  north_america: "rgba(110, 60, 22, 0.55)",
+  south_america: "rgba(80, 52, 22, 0.55)",
+  europe: "rgba(100, 56, 36, 0.55)",
+  africa: "rgba(130, 92, 28, 0.55)",
+  asia: "rgba(110, 40, 20, 0.55)",
+  australia: "rgba(70, 84, 36, 0.55)",
 };
 
 const CONTINENT_ORDER: ContinentId[] = [

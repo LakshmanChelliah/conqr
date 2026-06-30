@@ -60,11 +60,11 @@ const COLLAPSE_DRAG_PX = 52;
 const AUTO_HIDE_MS = 3200;
 
 const optionToneClass: Record<MobileGuidanceOptionTone, string> = {
-  primary: "border-cyan-400/35 bg-cyan-500/15 text-cyan-100",
-  success: "border-emerald-400/35 bg-emerald-500/15 text-emerald-100",
-  danger: "border-rose-400/35 bg-rose-500/15 text-rose-100",
-  warning: "border-amber-400/35 bg-amber-500/15 text-amber-100",
-  muted: "border-white/10 bg-white/[0.04] text-slate-300",
+  primary: "border-[#1f3a8a]/45 bg-[#1f3a8a]/12 text-[#142457]",
+  success: "border-[color:var(--wax-emerald)]/55 bg-[color:var(--wax-emerald)]/15 text-[color:var(--wax-emerald)]",
+  danger: "border-[color:var(--wax-red)]/55 bg-[color:var(--wax-red)]/12 text-[color:var(--wax-red)]",
+  warning: "border-[color:var(--wax-gold)]/55 bg-[color:var(--wax-gold)]/15 text-[color:var(--wax-gold)]",
+  muted: "border-[color:var(--paper-stroke)] bg-[color:var(--parchment-inset)]/70 text-[color:var(--ink-faint)]",
 };
 
 function isActivePlayerMyTurn(snapshot: RoomSnapshot, myPlayerIndex: number | null): boolean {
@@ -303,15 +303,15 @@ export function MobileBattleDock({
   return (
     <div
       className={[
-        "pointer-events-none z-[35] border-t border-white/10 bg-gradient-to-t from-slate-950 via-slate-950/98 to-slate-950/85 px-3 pt-2 shadow-[0_-12px_40px_rgba(0,0,0,0.55)] backdrop-blur-md",
+        "pointer-events-none z-[35] border-t border-[color:var(--paper-stroke)] bg-gradient-to-t from-[color:var(--parchment-deep)] via-[color:var(--parchment-deep)]/95 to-[color:var(--parchment-inset)]/85 px-3 pt-2 shadow-[0_-10px_30px_rgba(70,40,12,0.28)] backdrop-blur-md",
         overlayMap
           ? "absolute bottom-0 left-0 right-0 rounded-b-2xl max-md:rounded-b-2xl"
           : "relative mt-auto w-full shrink-0 rounded-none border-x-0",
       ].join(" ")}
       style={{ paddingBottom: "max(0.5rem, env(safe-area-inset-bottom))" }}
     >
-      <div className="pointer-events-auto overflow-hidden rounded-xl border border-white/[0.06] bg-slate-950/90 shadow-inner shadow-black/40">
-        <div className="flex items-center gap-2 border-b border-white/[0.06] pr-2">
+      <div className="parchment-surface pointer-events-auto overflow-hidden rounded-xl">
+        <div className="flex items-center gap-2 border-b border-[color:var(--paper-stroke)] pr-2">
           <button
             type="button"
             aria-expanded={expanded}
@@ -322,28 +322,30 @@ export function MobileBattleDock({
                   ? "Minimize battle controls"
                   : "Show battle controls"
             }
-            className="flex min-w-0 flex-1 touch-none select-none items-center gap-2 px-2 py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-cyan-500/40 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950"
+            className="flex min-w-0 flex-1 touch-none select-none items-center gap-2 px-2 py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--wax-gold)]/55 focus-visible:ring-offset-2 focus-visible:ring-offset-[color:var(--parchment-deep)]"
             onPointerDown={expanded ? onHandlePointerDown : undefined}
             onPointerMove={expanded ? onHandlePointerMove : undefined}
             onPointerUp={expanded ? onHandlePointerUp : undefined}
             onClick={onTabClick}
           >
-            <span className="mx-1 h-1 w-10 shrink-0 rounded-full bg-white/25" aria-hidden />
+            <span className="mx-1 h-1 w-10 shrink-0 rounded-full bg-[color:var(--ink-mist)]/55" aria-hidden />
             <span className="min-w-0 flex-1">
               {turn?.myTurn ? (
                 <>
-                  <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-emerald-300/85">
+                  <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[color:var(--wax-emerald)]">
                     {guidance.stateLabel}
                   </p>
-                  <p className="mt-0.5 truncate text-base font-bold tracking-tight text-emerald-100">
+                  <p className="display-serif mt-0.5 truncate text-base font-bold tracking-tight text-[color:var(--wax-emerald)]">
                     {guidance.title}
                   </p>
                 </>
               ) : (
                 <>
-                  <p className="truncate text-sm font-semibold text-cyan-100/95">{guidance.title}</p>
+                  <p className="display-serif truncate text-sm font-semibold text-[color:var(--ink-strong)]">
+                    {guidance.title}
+                  </p>
                   {turn && (
-                    <p className="truncate font-mono text-[10px] uppercase tracking-[0.18em] text-slate-500">
+                    <p className="truncate font-mono text-[10px] uppercase tracking-[0.18em] text-[color:var(--ink-faint)]">
                       {turn.kicker} · {turn.headline}
                     </p>
                   )}
@@ -351,9 +353,9 @@ export function MobileBattleDock({
               )}
             </span>
             {expanded ? (
-              <ChevronDown className="h-5 w-5 shrink-0 text-slate-400" aria-hidden />
+              <ChevronDown className="h-5 w-5 shrink-0 text-[color:var(--ink-faint)]" aria-hidden />
             ) : (
-              <ChevronUp className="h-5 w-5 shrink-0 text-cyan-400/90" aria-hidden />
+              <ChevronUp className="h-5 w-5 shrink-0 text-[color:var(--wax-red)]" aria-hidden />
             )}
           </button>
           {tabAction ? <div className="shrink-0 py-1.5">{tabAction}</div> : null}
@@ -365,24 +367,24 @@ export function MobileBattleDock({
               className={`max-h-[min(52vh,28rem)] overflow-y-auto overscroll-contain p-3 pt-2 ${!expanded ? "pointer-events-none invisible" : ""}`}
               aria-hidden={!expanded}
             >
-              <div className="mb-3 rounded-2xl border border-white/[0.06] bg-white/[0.035] p-3">
+              <div className="parchment-inset-card mb-3 rounded-2xl p-3">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="font-mono text-[10px] uppercase tracking-[0.22em] text-slate-500">
+                    <p className="font-mono text-[10px] uppercase tracking-[0.22em] text-[color:var(--ink-faint)]">
                       {guidance.stateLabel}
                     </p>
-                    <p className="mt-1 text-sm font-semibold leading-snug text-slate-100">
+                    <p className="mt-1 text-sm font-semibold leading-snug text-[color:var(--ink-strong)]">
                       {guidance.primaryAction}
                     </p>
                   </div>
                   {turn?.myTurn ? (
-                    <span className="shrink-0 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-2.5 py-1 font-mono text-[9px] uppercase tracking-[0.16em] text-emerald-200">
+                    <span className="shrink-0 rounded-full border border-[color:var(--wax-emerald)]/45 bg-[color:var(--wax-emerald)]/15 px-2.5 py-1 font-mono text-[9px] uppercase tracking-[0.16em] text-[color:var(--wax-emerald)]">
                       Live
                     </span>
                   ) : null}
                 </div>
                 {guidance.secondaryAction ? (
-                  <p className="mt-2 text-xs leading-relaxed text-slate-400">{guidance.secondaryAction}</p>
+                  <p className="mt-2 text-xs leading-relaxed text-[color:var(--ink-faint)]">{guidance.secondaryAction}</p>
                 ) : null}
                 {guidance.options.length > 0 ? (
                   <div className="mt-3 flex flex-wrap gap-2">
@@ -401,7 +403,7 @@ export function MobileBattleDock({
                 ) : null}
               </div>
               {guidance.subtitle ? (
-                <p className="mb-3 text-xs leading-relaxed text-slate-400">{guidance.subtitle}</p>
+                <p className="mb-3 text-xs leading-relaxed text-[color:var(--ink-faint)]">{guidance.subtitle}</p>
               ) : null}
               {children}
             </div>

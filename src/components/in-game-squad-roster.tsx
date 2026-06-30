@@ -1,25 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { Users } from "lucide-react";
+import { Layers, Users, Volume2, VolumeX } from "lucide-react";
 import type PartySocket from "partysocket";
+import { EmoteBubble } from "@/components/emote-bubble";
+import type { ActiveEmote } from "@/lib/active-emotes";
+import { PLAYER_TERRITORY_FILLS } from "@/lib/player-colors";
+import { initials as initialsFromName } from "@/lib/room-header-copy";
 import type { ClientToServerMessage, RoomSnapshot } from "@/types/game-room";
-
-const PLAYER_ACCENT = [
-  "border-red-500/35 bg-red-500/5 text-red-100 shadow-[inset_0_0_0_1px_rgba(239,68,68,0.12)]",
-  "border-amber-500/35 bg-amber-500/5 text-amber-100 shadow-[inset_0_0_0_1px_rgba(234,179,8,0.12)]",
-  "border-emerald-500/35 bg-emerald-500/5 text-emerald-100 shadow-[inset_0_0_0_1px_rgba(34,197,94,0.12)]",
-  "border-violet-500/35 bg-violet-500/5 text-violet-100 shadow-[inset_0_0_0_1px_rgba(139,92,246,0.12)]",
-  "border-blue-500/35 bg-blue-500/5 text-blue-100 shadow-[inset_0_0_0_1px_rgba(59,130,246,0.12)]",
-  "border-fuchsia-500/35 bg-fuchsia-500/5 text-fuchsia-100 shadow-[inset_0_0_0_1px_rgba(217,70,239,0.12)]",
-];
-
-function initials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "?";
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-}
+import { PLAYER_ACCENT } from "@/components/lobby/lobby-styles";
 
 function send(socketRef: React.RefObject<PartySocket | null>, msg: ClientToServerMessage) {
   const s = socketRef.current;
@@ -32,6 +21,10 @@ type Props = {
   myConnectionId: string | null;
   pendingResumePlayerIndex?: number | null;
   socketRef: React.RefObject<PartySocket | null>;
+  /** Most recent visible emote per playerIndex; consumer keeps the freshness logic. */
+  activeEmotes?: ReadonlyMap<number, ActiveEmote>;
+  mutedSeats?: ReadonlySet<number>;
+  onToggleMute?: (playerIndex: number) => void;
 };
 
 export function InGameSquadRoster({
@@ -39,6 +32,9 @@ export function InGameSquadRoster({
   myConnectionId,
   pendingResumePlayerIndex = null,
   socketRef,
+  activeEmotes,
+  mutedSeats,
+  onToggleMute,
 }: Props) {
   const [confirmForfeit, setConfirmForfeit] = useState(false);
   const { players, phase } = snapshot;
@@ -62,25 +58,30 @@ export function InGameSquadRoster({
     <>
       <section
         aria-labelledby="in-game-roster-heading"
-        className="rounded-3xl border border-white/[0.08] bg-slate-900/45 p-5 shadow-lg shadow-black/25 ring-1 ring-white/[0.04] backdrop-blur-md md:p-6"
+        className="parchment-surface rounded-3xl p-5 md:p-6"
       >
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex items-start gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-slate-950/60 text-slate-400">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[color:var(--paper-stroke)] bg-[color:var(--parchment-inset)]/80 text-[color:var(--ink-faint)]">
               <Users className="h-5 w-5" aria-hidden />
             </div>
             <div>
-              <h2 id="in-game-roster-heading" className="text-base font-semibold tracking-tight text-slate-100 md:text-sm">
+              <h2
+                id="in-game-roster-heading"
+                className="display-serif text-base font-semibold tracking-tight text-[color:var(--ink-strong)] md:text-sm"
+              >
                 Squad roster
               </h2>
-              <p className="mt-0.5 text-sm text-slate-500 md:text-xs">Seats and status for this match.</p>
+              <p className="mt-0.5 text-sm text-[color:var(--ink-faint)] md:text-xs">
+                Seats and status for this match.
+              </p>
             </div>
           </div>
           {canForfeit && (
             <button
               type="button"
               onClick={() => setConfirmForfeit(true)}
-              className="inline-flex min-h-12 w-full shrink-0 items-center justify-center rounded-xl border border-rose-500/40 bg-rose-950/50 px-5 text-sm font-semibold text-rose-100 transition hover:bg-rose-950/75 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-400/50 md:min-h-11 md:text-sm sm:w-auto"
+              className="inline-flex min-h-12 w-full shrink-0 items-center justify-center rounded-xl border border-[color:var(--wax-red)]/45 bg-[color:var(--wax-red)]/10 px-5 text-sm font-semibold text-[color:var(--wax-red)] transition hover:bg-[color:var(--wax-red)]/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--wax-gold)] md:min-h-11 md:text-sm sm:w-auto"
             >
               Forfeit match
             </button>
@@ -96,6 +97,7 @@ export function InGameSquadRoster({
             const label = p.displayName.length > 0 ? p.displayName : isYou ? "Set your callsign" : "Recruit";
             const badge = p.displayName.length > 0 ? p.displayName : isYou ? "?" : "R";
             const accent = PLAYER_ACCENT[p.colorIndex % PLAYER_ACCENT.length];
+            const swatch = PLAYER_TERRITORY_FILLS[p.colorIndex % 6];
             const statusLabel =
               p.status === "eliminated"
                 ? "Eliminated"
@@ -104,30 +106,73 @@ export function InGameSquadRoster({
                   : p.status === "disconnected"
                     ? "Reconnecting"
                     : "Active";
+            const emote = activeEmotes?.get(p.playerIndex);
+            const muted = mutedSeats?.has(p.playerIndex) ?? false;
             return (
               <li
                 key={p.connectionId || `seat-${p.playerIndex}`}
-                className={`flex min-h-14 items-center gap-4 rounded-xl border px-4 py-3 md:min-h-[52px] ${accent}`}
+                className={`relative flex min-h-14 items-center gap-4 rounded-xl border px-4 py-3 md:min-h-[52px] ${accent}`}
               >
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-black/30 font-mono text-base font-bold text-white/90 md:h-11 md:w-11 md:text-sm">
-                  {initials(badge === "?" ? "?" : badge)}
+                <div className="relative">
+                  <div
+                    className="display-serif flex h-12 w-12 shrink-0 items-center justify-center rounded-full border-2 font-mono text-base font-bold text-[color:var(--parchment-bg)] shadow-inner md:h-11 md:w-11 md:text-sm"
+                    style={{
+                      backgroundColor: swatch.replace(/0\.\d+/, "0.92"),
+                      borderColor: "rgba(40, 22, 10, 0.55)",
+                      boxShadow: "inset 0 1px 0 rgba(255, 246, 220, 0.25), 0 1px 4px rgba(40, 22, 10, 0.35)",
+                    }}
+                  >
+                    {initialsFromName(badge === "?" ? "?" : badge)}
+                  </div>
+                  <div className="absolute -right-2 -top-2 z-[1]">
+                    <EmoteBubble
+                      emoteId={emote?.emoteId ?? null}
+                      emoteKey={emote?.key ?? null}
+                      colorIndex={p.colorIndex}
+                      size="sm"
+                    />
+                  </div>
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-base font-medium text-slate-100 md:text-sm">{label}</p>
-                  <p className="font-mono text-xs text-slate-500/90 md:text-[10px]">
+                  <p className="truncate text-base font-medium text-[color:var(--ink-strong)] md:text-sm">{label}</p>
+                  <p className="font-mono text-xs text-[color:var(--ink-faint)] md:text-[10px]">
                     {isYou ? "You · this browser" : "Linked"} · {statusLabel}
                   </p>
                 </div>
                 <div className="flex shrink-0 flex-col items-end gap-1">
                   {isHost && (
-                    <span className="rounded-md border border-amber-400/30 bg-amber-500/10 px-2 py-1 text-xs font-semibold uppercase tracking-wide text-amber-200 md:py-0.5 md:text-[10px]">
+                    <span className="rounded-md border border-[color:var(--wax-gold)]/45 bg-[color:var(--wax-gold)]/15 px-2 py-1 text-xs font-semibold uppercase tracking-wide text-[color:var(--wax-gold)] md:py-0.5 md:text-[10px]">
                       Host
                     </span>
                   )}
                   {isYou && (
-                    <span className="rounded-md border border-cyan-400/30 bg-cyan-500/10 px-2 py-1 text-xs font-semibold uppercase tracking-wide text-cyan-300 md:text-[10px]">
+                    <span className="rounded-md border border-[color:var(--wax-red)]/45 bg-[color:var(--wax-red)]/12 px-2 py-1 text-xs font-semibold uppercase tracking-wide text-[color:var(--wax-red)] md:text-[10px]">
                       You
                     </span>
+                  )}
+                  {snapshot.gameRules?.cardsEnabled && snapshot.cardCounts && snapshot.cardCounts[p.playerIndex] !== undefined && phase !== "lobby" && (
+                    <span
+                      className="inline-flex items-center gap-1 rounded-md border border-[color:var(--paper-stroke)] bg-[color:var(--parchment-inset)]/70 px-2 py-1 font-mono text-xs text-[color:var(--ink-strong)] md:py-0.5 md:text-[10px]"
+                      title={`${snapshot.cardCounts[p.playerIndex]} card${snapshot.cardCounts[p.playerIndex] === 1 ? "" : "s"} in hand`}
+                    >
+                      <Layers className="h-3 w-3" aria-hidden />
+                      {snapshot.cardCounts[p.playerIndex]}
+                    </span>
+                  )}
+                  {!isYou && onToggleMute && (
+                    <button
+                      type="button"
+                      onClick={() => onToggleMute(p.playerIndex)}
+                      aria-pressed={muted}
+                      aria-label={muted ? `Unmute emotes from ${label}` : `Mute emotes from ${label}`}
+                      className={`mt-1 inline-flex h-7 w-7 items-center justify-center rounded-md border transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--wax-gold)] ${
+                        muted
+                          ? "border-[color:var(--wax-red)]/55 bg-[color:var(--wax-red)]/15 text-[color:var(--wax-red)] hover:bg-[color:var(--wax-red)]/25"
+                          : "border-[color:var(--paper-stroke)] bg-[color:var(--parchment-inset)]/70 text-[color:var(--ink-faint)] hover:text-[color:var(--ink-strong)]"
+                      }`}
+                    >
+                      {muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
+                    </button>
                   )}
                 </div>
               </li>
@@ -138,16 +183,16 @@ export function InGameSquadRoster({
 
       {confirmForfeit && (
         <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-[color:var(--ink-strong)]/55 p-4 backdrop-blur-md"
           role="dialog"
           aria-modal="true"
           aria-labelledby="forfeit-title"
         >
-          <div className="w-full max-w-md rounded-2xl border border-rose-500/35 bg-slate-950/95 p-6 shadow-[0_0_40px_-10px_rgba(251,113,133,0.35)]">
-            <p id="forfeit-title" className="text-xl font-semibold text-rose-100 md:text-lg">
+          <div className="parchment-surface-strong w-full max-w-md rounded-2xl p-6">
+            <p id="forfeit-title" className="display-serif text-xl font-semibold text-[color:var(--wax-red)] md:text-lg">
               Forfeit this match?
             </p>
-            <p className="mt-3 text-base leading-relaxed text-slate-400 md:text-sm">
+            <p className="mt-3 text-base leading-relaxed text-[color:var(--ink-faint)] md:text-sm">
               You will stop playing. Your territories stay on the board until others capture them. This cannot
               be undone.
             </p>
@@ -155,7 +200,7 @@ export function InGameSquadRoster({
               <button
                 type="button"
                 onClick={() => setConfirmForfeit(false)}
-                className="inline-flex min-h-12 w-full items-center justify-center rounded-xl border border-slate-600/50 bg-slate-900/80 px-5 text-base font-semibold text-slate-100 transition hover:bg-slate-800/90 md:min-h-11 md:text-sm sm:w-auto"
+                className="inline-flex min-h-12 w-full items-center justify-center rounded-xl border border-[color:var(--paper-stroke)] bg-[color:var(--parchment-inset)] px-5 text-base font-semibold text-[color:var(--ink-strong)] transition hover:bg-[color:var(--parchment-deep)] md:min-h-11 md:text-sm sm:w-auto"
               >
                 Cancel
               </button>
@@ -165,7 +210,7 @@ export function InGameSquadRoster({
                   send(socketRef, { type: "forfeit" });
                   setConfirmForfeit(false);
                 }}
-                className="inline-flex min-h-12 w-full items-center justify-center rounded-xl border border-rose-500/50 bg-rose-500/20 px-5 text-base font-semibold text-rose-100 transition hover:bg-rose-500/30 md:min-h-11 md:text-sm sm:w-auto"
+                className="inline-flex min-h-12 w-full items-center justify-center rounded-xl border border-[color:var(--wax-red)] bg-[color:var(--wax-red)] px-5 text-base font-semibold text-[color:var(--parchment-bg)] shadow-[0_4px_14px_-6px_rgba(155,28,28,0.45)] transition hover:bg-[color:var(--wax-red-bright)] md:min-h-11 md:text-sm sm:w-auto"
               >
                 Yes, forfeit
               </button>

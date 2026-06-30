@@ -15,12 +15,20 @@ import { InGameSquadRoster } from "@/components/in-game-squad-roster";
 import { MatchStatsPanel } from "@/components/match-stats-panel";
 import { RiskBoardMap } from "@/components/RiskBoardMap";
 import { TERRITORY_BY_ID } from "@/data/risk-board";
+import { useEmoteFeed } from "@/hooks/use-emote-feed";
+import type { EmoteEvent } from "@/hooks/use-game-socket";
 import { useMobileMapLayout } from "@/hooks/use-mobile-map";
 import { COMBAT_DICE_ROLL_MS, COMBAT_DICE_SPRING_SETTLE_MS, combatDiceFeedbackDelayMs } from "@/lib/combat-dice-timing";
 import { localBattleOutcome } from "@/lib/combat-outcome";
 import { computeAcceptableTerritoryIds } from "@/lib/map-acceptable-inputs";
 import { getMobileBattleGuidance } from "@/lib/mobile-battle-guidance";
-import type { ClientToServerMessage, RoomSnapshot } from "@/types/game-room";
+import { DossierPanel } from "@/components/dossier-panel";
+import type {
+  ClientToServerMessage,
+  EmoteId,
+  RoomSnapshot,
+  SeatDossier,
+} from "@/types/game-room";
 
 type Props = {
   snapshot: RoomSnapshot;
@@ -30,6 +38,14 @@ type Props = {
   socketRef: React.RefObject<PartySocket | null>;
   /** When true, hide the combat dice overlay (e.g. game-over modal is taking focus). */
   suppressDiceOverlay?: boolean;
+  emoteEvents?: readonly EmoteEvent[];
+  onSendEmote?: (emoteId: EmoteId) => void;
+  /** Re-opens the first-run tutorial overlay; rendered as a "?" affordance in the HUD. */
+  onOpenTutorial?: () => void;
+  /** Private per-seat payload (hand + mission). Server unicasts when it changes. */
+  dossier?: SeatDossier | null;
+  /** Trade a 3-card set; consumer's server enforces validity. */
+  onTradeCards?: (cardIds: [string, string, string]) => void;
 };
 
 const MOBILE_CAPTURE_PROMPT_BUFFER_MS = 1250;
@@ -54,7 +70,22 @@ export function GameBattleView({
   pendingResumePlayerIndex = null,
   socketRef,
   suppressDiceOverlay,
+  emoteEvents,
+  onSendEmote,
+  onOpenTutorial,
+  dossier,
+  onTradeCards,
 }: Props) {
+  const [mutedSeats, setMutedSeats] = useState<Set<number>>(() => new Set<number>());
+  const toggleMute = useCallback((playerIndex: number) => {
+    setMutedSeats((prev) => {
+      const next = new Set(prev);
+      if (next.has(playerIndex)) next.delete(playerIndex);
+      else next.add(playerIndex);
+      return next;
+    });
+  }, []);
+  const emoteFeed = useEmoteFeed(emoteEvents ?? [], mutedSeats);
   const mobileMap = useMobileMapLayout();
   const [mobileMapFullscreen, setMobileMapFullscreen] = useState(false);
   const isMobileMapFullscreen = mobileMap && mobileMapFullscreen;
@@ -460,7 +491,7 @@ export function GameBattleView({
           setFortifyFrom(null);
           setFortifyTo(null);
         }}
-        className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-violet-400/40 bg-violet-500/20 px-5 text-sm font-semibold text-violet-50 shadow-lg shadow-violet-950/30 transition hover:bg-violet-500/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-400/50 md:min-h-11 md:w-auto md:text-sm"
+        className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-[#5c2b66]/55 bg-[#5c2b66]/15 px-5 text-sm font-semibold text-[#3b1942] shadow-md transition hover:bg-[#5c2b66]/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--wax-gold)] md:min-h-11 md:w-auto md:text-sm"
       >
         Execute fortify · {Math.min(fortifyAmount, fortifyMax)} armies
       </button>
@@ -479,8 +510,10 @@ export function GameBattleView({
     mobileHorizontalScroll: mobileMap,
     mobileFullscreen: isMobileMapFullscreen,
     joinBottomWithPanel: Boolean(isMobileMapFullscreen),
+    activeEmotes: emoteFeed,
   } as const;
 
+  const seated = mySeat?.status === "active" || mySeat?.status === "disconnected";
   const gameHud = (
     <GameHUD
       snapshot={snapshot}
@@ -498,6 +531,8 @@ export function GameBattleView({
       suppressCaptureControls={mobileMap}
       suppressFortifyControls={mobileMap}
       suppressPhaseAdvanceControls={isMobileMapFullscreen}
+      onSendEmote={seated ? onSendEmote : undefined}
+      onOpenTutorial={onOpenTutorial}
     />
   );
   const mobileFullscreenPhaseAdvanceButton =
@@ -509,7 +544,7 @@ export function GameBattleView({
           setSelectedId(null);
           send(socketRef, { type: "endAttacks" });
         }}
-        className="inline-flex min-h-10 shrink-0 items-center justify-center rounded-xl border border-amber-400/45 bg-amber-400/20 px-3 text-xs font-black text-amber-50 shadow-lg shadow-amber-950/30 backdrop-blur-md transition hover:bg-amber-400/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"
+        className="parchment-surface inline-flex min-h-10 shrink-0 items-center justify-center rounded-xl border-[color:var(--wax-gold)]/55 px-3 text-xs font-black text-[color:var(--wax-gold)] shadow-lg transition hover:bg-[color:var(--wax-gold)]/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--wax-gold)]"
       >
         End attacks
       </button>
@@ -521,7 +556,7 @@ export function GameBattleView({
           setFortifyTo(null);
           send(socketRef, { type: "endFortify" });
         }}
-        className="inline-flex min-h-10 shrink-0 items-center justify-center rounded-xl border border-emerald-400/45 bg-emerald-400/20 px-3 text-xs font-black text-emerald-50 shadow-lg shadow-emerald-950/30 backdrop-blur-md transition hover:bg-emerald-400/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-300"
+        className="parchment-surface inline-flex min-h-10 shrink-0 items-center justify-center rounded-xl border-[color:var(--wax-emerald)]/55 px-3 text-xs font-black text-[color:var(--wax-emerald)] shadow-lg transition hover:bg-[color:var(--wax-emerald)]/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--wax-emerald)]"
       >
         End turn
       </button>
@@ -531,7 +566,7 @@ export function GameBattleView({
       <button
         type="button"
         onClick={() => setDismissedMobileCaptureKey(null)}
-        className="inline-flex min-h-12 w-full items-center justify-center rounded-xl border border-rose-400/45 bg-rose-500/20 px-5 text-sm font-bold text-rose-50 shadow-md shadow-rose-950/30 transition hover:bg-rose-500/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-400/50"
+        className="inline-flex min-h-12 w-full items-center justify-center rounded-xl border border-[color:var(--wax-red)] bg-[color:var(--wax-red)] px-5 text-sm font-bold text-[color:var(--parchment-bg)] shadow-md transition hover:bg-[color:var(--wax-red-bright)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--wax-gold)]"
       >
         Open troop commitment
       </button>
@@ -559,12 +594,11 @@ export function GameBattleView({
         animate={battleShakeControls}
         initial={{ x: 0, y: 0 }}
       >
-      <div className="relative overflow-hidden rounded-3xl border border-white/[0.07] bg-slate-950/35 p-4 shadow-[0_24px_60px_-28px_rgba(0,0,0,0.65)] ring-1 ring-white/[0.04] backdrop-blur-md md:p-6">
+      <div className="parchment-surface relative overflow-hidden rounded-3xl p-4 md:p-6">
         <div
-          className="pointer-events-none absolute inset-0 opacity-[0.04]"
+          className="pointer-events-none absolute inset-0 opacity-[0.18]"
           style={{
-            backgroundImage: `linear-gradient(rgba(148,163,184,0.4) 1px, transparent 1px), linear-gradient(90deg, rgba(148,163,184,0.4) 1px, transparent 1px)`,
-            backgroundSize: "20px 20px",
+            backgroundImage: `radial-gradient(circle at 12% 10%, rgba(140, 100, 50, 0.10) 0px, transparent 28%), radial-gradient(circle at 88% 90%, rgba(140, 100, 50, 0.10) 0px, transparent 30%)`,
           }}
           aria-hidden
         />
@@ -581,7 +615,7 @@ export function GameBattleView({
               {isMobileMapFullscreen && portalReady
                 ? createPortal(
                     <div
-                      className="fixed inset-0 z-[45] flex min-h-[100dvh] flex-col bg-slate-950 pt-[env(safe-area-inset-top)]"
+                      className="fixed inset-0 z-[45] flex min-h-[100dvh] flex-col bg-[color:var(--parchment-bg)] pt-[env(safe-area-inset-top)]"
                       role="dialog"
                       aria-modal="true"
                       aria-label="Fullscreen map"
@@ -590,7 +624,7 @@ export function GameBattleView({
                         <button
                           type="button"
                           onClick={() => setMobileMapFullscreen(false)}
-                          className="pointer-events-auto absolute right-[max(0.5rem,env(safe-area-inset-right))] top-[max(0.5rem,env(safe-area-inset-top))] z-[50] inline-flex h-11 w-11 items-center justify-center rounded-xl border border-white/15 bg-slate-950/90 text-cyan-300 shadow-lg backdrop-blur-md transition hover:bg-slate-900/95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400/50"
+                          className="parchment-surface pointer-events-auto absolute right-[max(0.5rem,env(safe-area-inset-right))] top-[max(0.5rem,env(safe-area-inset-top))] z-[50] inline-flex h-11 w-11 items-center justify-center rounded-xl text-[color:var(--wax-red)] shadow-lg transition hover:bg-[color:var(--parchment-deep)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--wax-gold)]"
                           aria-pressed
                           aria-label="Exit fullscreen map"
                         >
@@ -622,7 +656,7 @@ export function GameBattleView({
                     <button
                       type="button"
                       onClick={() => setMobileMapFullscreen(true)}
-                      className="pointer-events-auto absolute right-2 top-2 z-[50] inline-flex h-11 w-11 items-center justify-center rounded-xl border border-white/15 bg-slate-950/90 text-cyan-300 shadow-lg backdrop-blur-md transition hover:bg-slate-900/95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400/50"
+                      className="parchment-surface pointer-events-auto absolute right-2 top-2 z-[50] inline-flex h-11 w-11 items-center justify-center rounded-xl text-[color:var(--wax-red)] shadow-lg transition hover:bg-[color:var(--parchment-deep)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--wax-gold)]"
                       aria-pressed={false}
                       aria-label="Fullscreen map"
                     >
@@ -655,6 +689,21 @@ export function GameBattleView({
         </div>
       </div>
 
+      {(snapshot.gameRules?.cardsEnabled || snapshot.gameRules?.winCondition === "missions") && (
+        <DossierPanel
+          snapshot={snapshot}
+          myPlayerIndex={myPlayerIndex}
+          hand={dossier?.hand ?? []}
+          mission={dossier?.mission}
+          isMyTurn={Boolean(
+            isMyTurn &&
+              (snapshot.playing?.subPhase === "reinforce" ||
+                snapshot.playing?.subPhase === "spin")
+          )}
+          onTrade={(ids) => onTradeCards?.(ids)}
+        />
+      )}
+
       <MatchStatsPanel snapshot={snapshot} />
 
       <InGameSquadRoster
@@ -662,6 +711,9 @@ export function GameBattleView({
         myConnectionId={myConnectionId}
         pendingResumePlayerIndex={pendingResumePlayerIndex}
         socketRef={socketRef}
+        activeEmotes={emoteFeed}
+        mutedSeats={mutedSeats}
+        onToggleMute={toggleMute}
       />
       </motion.div>
 

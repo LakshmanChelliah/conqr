@@ -12,9 +12,10 @@ import {
   TERRITORY_BY_ID,
   type Territory,
 } from "@/data/risk-board";
+import type { ActiveEmote } from "@/lib/active-emotes";
 import { CONTINENT_FILL, CONTINENT_STROKE, CONTINENT_UNDERLAY_LAYERS } from "@/lib/continent-underlay";
-import { PLAYER_TERRITORY_FILLS, STROKE_DEFAULT, UNCLAIMED_FILL } from "@/lib/player-colors";
-import { SPIN_BONUS_CAPTURES_REQUIRED } from "@/lib/spin-bonus-config";
+import { EMOTE_BY_ID } from "@/lib/emotes";
+import { PLAYER_INK_COLORS, PLAYER_TERRITORY_FILLS, STROKE_DEFAULT, UNCLAIMED_FILL } from "@/lib/player-colors";
 import type { RoomSnapshot } from "@/types/game-room";
 
 const VB = { w: 1200, h: 720 };
@@ -22,15 +23,16 @@ const EMPTY_ADJ_IDS = new Set<string>();
 /** Alaska–Kamchatka: draw as two segments off the left/right map edges (Pacific wrap), not a chord across the board. */
 const PACIFIC_WRAP_TERRITORY_IDS = new Set(["alaska", "kamchatka"]);
 const MAP_EDGE_PAD = 14;
+/** Parchment-theme ink — feathered cartography stroke. */
 const CROSS_LINK_STROKE = {
-  stroke: "rgba(94, 234, 212, 0.45)",
-  strokeWidth: 1.75,
-  strokeDasharray: "5 6",
+  stroke: "rgba(110, 60, 22, 0.65)",
+  strokeWidth: 1.6,
+  strokeDasharray: "5 7",
   strokeLinecap: "round" as const,
 };
 const INTRA_LINK_STROKE = {
-  stroke: "rgba(148, 163, 184, 0.18)",
-  strokeWidth: 1.1,
+  stroke: "rgba(110, 60, 22, 0.35)",
+  strokeWidth: 1,
   strokeDasharray: "2 8",
   strokeLinecap: "round" as const,
 };
@@ -89,13 +91,13 @@ export function SpinBonusCaptureHud({
   const target =
     playing.spinBonusCaptureTarget ??
     snapshot.gameRules?.spinBonusCapturesRequired ??
-    SPIN_BONUS_CAPTURES_REQUIRED;
+    1;
   const cur = playing.capturesTowardSpinBonus ?? 0;
   const need = Math.max(0, target - cur);
 
   return (
     <div
-      className="pointer-events-none relative z-[25] flex min-h-12 min-w-[5.25rem] flex-col justify-center rounded-xl border border-fuchsia-500/30 bg-slate-950/90 px-2.5 py-2 shadow-md backdrop-blur-md md:min-h-11 md:min-w-[4.75rem]"
+      className="parchment-surface pointer-events-none relative z-[25] flex min-h-12 min-w-[5.25rem] flex-col justify-center rounded-xl px-2.5 py-2 md:min-h-11 md:min-w-[4.75rem]"
       role="status"
       aria-label={
         need > 0
@@ -103,21 +105,21 @@ export function SpinBonusCaptureHud({
           : "Spin bonus unlocked for next turn"
       }
     >
-      <span className="font-mono text-[9px] uppercase tracking-[0.18em] text-fuchsia-200/80 md:text-[8px]">
+      <span className="font-mono text-[9px] uppercase tracking-[0.18em] text-[color:var(--wax-red)] md:text-[8px]">
         Spin bonus
       </span>
       <div className="mt-0.5 flex items-baseline gap-1">
-        <span className="font-mono text-xl font-bold tabular-nums text-fuchsia-200 md:text-lg">
+        <span className="font-mono text-xl font-bold tabular-nums text-[color:var(--ink-strong)] md:text-lg">
           {cur}/{target}
         </span>
-        <span className="text-[10px] text-slate-500 md:text-[9px]">captures</span>
+        <span className="text-[10px] text-[color:var(--ink-faint)] md:text-[9px]">captures</span>
       </div>
       {need > 0 ? (
-        <p className="mt-1 text-[10px] leading-tight text-slate-400 md:text-[9px]">
-          <span className="font-mono font-semibold text-fuchsia-300/95">{need}</span> more to unlock
+        <p className="mt-1 text-[10px] leading-tight text-[color:var(--ink-faint)] md:text-[9px]">
+          <span className="font-mono font-semibold text-[color:var(--wax-red)]">{need}</span> more to unlock
         </p>
       ) : (
-        <p className="mt-1 text-[10px] font-medium leading-snug text-emerald-400/95 md:text-[9px]">
+        <p className="mt-1 text-[10px] font-medium leading-snug text-[color:var(--wax-emerald)] md:text-[9px]">
           Unlocked · next turn
         </p>
       )}
@@ -151,7 +153,7 @@ function RegionBonusInfoControl() {
     <div ref={wrapRef} className="group relative z-30 shrink-0">
       <button
         type="button"
-        className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-cyan-500/35 bg-slate-950/90 text-cyan-400 shadow-md backdrop-blur-md transition hover:border-cyan-400/50 hover:bg-slate-900/95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400 md:h-11 md:w-11"
+        className="parchment-surface inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-[color:var(--ink-strong)] transition hover:text-[color:var(--wax-red)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--wax-gold)] md:h-11 md:w-11"
         aria-expanded={open}
         aria-controls="map-region-bonus-panel"
         aria-label="Region bonus: continent tints and full-continent reinforcement bonuses"
@@ -165,7 +167,7 @@ function RegionBonusInfoControl() {
         role="region"
         aria-label="Continent colors and reinforcement bonuses"
         className={[
-          "absolute left-0 top-full z-[60] mt-2 max-h-[min(70vh,24rem)] w-[min(17rem,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-white/10 bg-slate-950/95 px-2.5 py-2 shadow-[0_8px_32px_rgba(0,0,0,0.45)] backdrop-blur-md",
+          "parchment-surface absolute left-0 top-full z-[60] mt-2 max-h-[min(70vh,24rem)] w-[min(17rem,calc(100vw-2rem))] overflow-y-auto rounded-xl px-2.5 py-2",
           "transition-all duration-150",
           !open && "max-md:hidden",
           "max-md:opacity-100",
@@ -174,13 +176,13 @@ function RegionBonusInfoControl() {
           open && "max-md:pointer-events-auto",
         ].join(" ")}
       >
-        <p className="font-mono text-xs uppercase tracking-[0.22em] text-slate-500 md:text-[9px]">Region bonus</p>
-        <p className="mt-0.5 text-xs leading-snug text-slate-500 md:text-[10px]">
+        <p className="font-mono text-xs uppercase tracking-[0.22em] text-[color:var(--ink-faint)] md:text-[9px]">Region bonus</p>
+        <p className="mt-0.5 text-xs leading-snug text-[color:var(--ink-faint)] md:text-[10px]">
           Tint matches the map. Hold all regions in a continent for +armies / turn.
         </p>
         <ul className="mt-2 flex flex-col gap-1">
           {CONTINENT_ID_ORDER.map((id) => (
-            <li key={id} className="flex min-h-8 items-center gap-2 text-sm text-slate-200 md:min-h-[1.25rem] md:text-[11px]">
+            <li key={id} className="flex min-h-8 items-center gap-2 text-sm text-[color:var(--ink-strong)] md:min-h-[1.25rem] md:text-[11px]">
               <span
                 className="h-3.5 w-3.5 shrink-0 rounded-sm"
                 style={{
@@ -189,7 +191,7 @@ function RegionBonusInfoControl() {
                 }}
               />
               <span className="min-w-0 flex-1 truncate leading-tight">{CONTINENT_DISPLAY_NAME[id]}</span>
-              <span className="shrink-0 font-mono tabular-nums text-cyan-300/95">+{CONTINENT_BONUS[id]}</span>
+              <span className="shrink-0 font-mono tabular-nums text-[color:var(--wax-red)]">+{CONTINENT_BONUS[id]}</span>
             </li>
           ))}
         </ul>
@@ -221,6 +223,8 @@ type Props = {
   mobileFullscreen?: boolean;
   /** Mobile fullscreen: flat bottom edge when the battle dock sits below the map (not overlaying). */
   joinBottomWithPanel?: boolean;
+  /** Latest visible emote per playerIndex; renders a burst over their lead territory. */
+  activeEmotes?: ReadonlyMap<number, ActiveEmote>;
 };
 
 export function RiskBoardMap({
@@ -236,6 +240,7 @@ export function RiskBoardMap({
   mobileHorizontalScroll,
   mobileFullscreen = false,
   joinBottomWithPanel = false,
+  activeEmotes,
 }: Props) {
   const prefersReducedMotion = useReducedMotion();
   const yourTurn =
@@ -363,6 +368,110 @@ export function RiskBoardMap({
     return out;
   }, [acceptableTerritoryIds, attackOpponentAdjacentIds]);
 
+  /** Tactical danger borders (opt-in): my territories where an enemy neighbour out-stacks me by 2+. */
+  const threatBorderIds = useMemo(() => {
+    if (
+      snapshot.gameRules?.showThreatIndicators !== true ||
+      snapshot.phase !== "playing" ||
+      myPlayerIndex === null
+    ) {
+      return EMPTY_ADJ_IDS;
+    }
+    const ts = snapshot.territoryState;
+    const out = new Set<string>();
+    for (const t of TERRITORIES) {
+      if ((ts[t.id]?.ownerIndex ?? -1) !== myPlayerIndex) continue;
+      const myArmies = ts[t.id]?.armies ?? 0;
+      for (const adjId of t.adjacency) {
+        const o = ts[adjId]?.ownerIndex ?? -1;
+        if (o < 0 || o === myPlayerIndex) continue;
+        const enemyArmies = ts[adjId]?.armies ?? 0;
+        if (enemyArmies - myArmies >= 2) {
+          out.add(t.id);
+          break;
+        }
+      }
+    }
+    return out;
+  }, [snapshot.gameRules?.showThreatIndicators, snapshot.phase, snapshot.territoryState, myPlayerIndex]);
+
+  /**
+   * Active attack arrow: either the just-resolved combat from snapshot.lastCombat
+   * (animated arc, persists ~1.5s) or a faint hover preview when the active
+   * player has picked their attacker.
+   */
+  const attackArrow = useMemo(() => {
+    const lc = snapshot.lastCombat;
+    if (lc && lc.fromTerritoryId !== lc.toTerritoryId) {
+      const seat = lc.attackerPlayerIndex;
+      const accent =
+        typeof seat === "number"
+          ? PLAYER_INK_COLORS[((seat % PLAYER_INK_COLORS.length) + PLAYER_INK_COLORS.length) % PLAYER_INK_COLORS.length]
+          : "rgba(155, 28, 28, 0.95)";
+      return {
+        from: lc.fromTerritoryId,
+        to: lc.toTerritoryId,
+        accent,
+        kind: "combat" as const,
+        captured: Boolean(lc.captured),
+        revision: snapshot.revision,
+      };
+    }
+    if (
+      snapshot.phase === "playing" &&
+      snapshot.playing?.subPhase === "attack" &&
+      attackFromId &&
+      attackFromId !== selectedTerritoryId &&
+      selectedTerritoryId
+    ) {
+      const targetOwner = snapshot.territoryState[selectedTerritoryId]?.ownerIndex ?? -1;
+      if (targetOwner !== myPlayerIndex && selectedTerritoryId !== attackFromId) {
+        return {
+          from: attackFromId,
+          to: selectedTerritoryId,
+          accent: "rgba(155, 28, 28, 0.78)",
+          kind: "preview" as const,
+          captured: false,
+          revision: snapshot.revision,
+        };
+      }
+    }
+    return null;
+  }, [
+    snapshot.lastCombat,
+    snapshot.phase,
+    snapshot.playing,
+    snapshot.revision,
+    snapshot.territoryState,
+    attackFromId,
+    selectedTerritoryId,
+    myPlayerIndex,
+  ]);
+
+  /** Lead territory per player (highest army count) — used to anchor emote bursts. */
+  const burstAnchors = useMemo(() => {
+    if (!activeEmotes || activeEmotes.size === 0) return [] as Array<{ playerIndex: number; x: number; y: number; emote: ActiveEmote }>;
+    const leaders = new Map<number, { tid: string; armies: number }>();
+    for (const t of TERRITORIES) {
+      const cell = snapshot.territoryState[t.id];
+      if (!cell || cell.ownerIndex < 0) continue;
+      const prev = leaders.get(cell.ownerIndex);
+      if (!prev || cell.armies > prev.armies) {
+        leaders.set(cell.ownerIndex, { tid: t.id, armies: cell.armies });
+      }
+    }
+    const out: Array<{ playerIndex: number; x: number; y: number; emote: ActiveEmote }> = [];
+    for (const [playerIndex, emote] of activeEmotes) {
+      const lead = leaders.get(playerIndex);
+      if (!lead) continue;
+      const meta = TERRITORY_BY_ID[lead.tid];
+      if (!meta) continue;
+      const [x, y] = centroid(meta.pathData);
+      out.push({ playerIndex, x, y, emote });
+    }
+    return out;
+  }, [activeEmotes, snapshot.territoryState]);
+
   /** SVG hex r=24 → ~48px wide; screen hits need a larger slop (Risk board uses small tiles). */
   const HIT_RADIUS = 44;
 
@@ -372,20 +481,73 @@ export function RiskBoardMap({
       className="h-full w-full"
     >
         <defs>
-          <radialGradient id="conqr-ocean-glow" cx="52%" cy="42%" r="74%">
-            <stop offset="0%" stopColor="rgba(15, 118, 110, 0.22)" />
-            <stop offset="46%" stopColor="rgba(15, 23, 42, 0.12)" />
-            <stop offset="100%" stopColor="rgba(2, 6, 23, 0.72)" />
+          {/* Aged paper background — warm cream washed with two large blobs and fine fiber noise. */}
+          <radialGradient id="conqr-paper-glow" cx="48%" cy="38%" r="78%">
+            <stop offset="0%" stopColor="#f6ecca" />
+            <stop offset="55%" stopColor="#ecdcb1" />
+            <stop offset="100%" stopColor="#d3b87f" />
           </radialGradient>
-          <pattern id="conqr-ocean-grid" width="42" height="42" patternUnits="userSpaceOnUse">
-            <path d="M 42 0 L 0 0 0 42" fill="none" stroke="rgba(148,163,184,0.07)" strokeWidth="1" />
-          </pattern>
-          <filter id="conqr-territory-depth" x="-35%" y="-35%" width="170%" height="170%">
-            <feDropShadow dx="0" dy="4" stdDeviation="4" floodColor="rgba(0,0,0,0.48)" />
+          <filter id="conqr-paper-fiber" x="0" y="0" width="100%" height="100%">
+            <feTurbulence type="fractalNoise" baseFrequency="1.4" numOctaves="2" seed="7" stitchTiles="stitch" />
+            <feColorMatrix
+              values="0 0 0 0 0.45  0 0 0 0 0.30  0 0 0 0 0.12  0 0 0 0.08 0"
+            />
+            <feComposite in2="SourceGraphic" operator="in" />
           </filter>
+          {/* Ink-bleed: shifts the original path slightly + blurs to give a hand-pressed wobble. */}
+          <filter id="conqr-ink-bleed" x="-12%" y="-12%" width="124%" height="124%">
+            <feTurbulence type="fractalNoise" baseFrequency="0.55" numOctaves="2" seed="3" result="noise" />
+            <feDisplacementMap in="SourceGraphic" in2="noise" scale="2.4" xChannelSelector="R" yChannelSelector="G" />
+            <feGaussianBlur stdDeviation="0.5" />
+          </filter>
+          {/* Soft drop-shadow for territory bodies — warm umber instead of black. */}
+          <filter id="conqr-territory-depth" x="-30%" y="-30%" width="160%" height="160%">
+            <feDropShadow dx="0" dy="2.5" stdDeviation="2.2" floodColor="rgba(70, 40, 12, 0.4)" />
+          </filter>
+          {/* Compass-rose path used as decoration in the southern ocean. */}
+          <g id="conqr-compass-rose">
+            <circle cx="0" cy="0" r="42" fill="none" stroke="rgba(110, 60, 22, 0.32)" strokeWidth="1.2" />
+            <circle cx="0" cy="0" r="28" fill="none" stroke="rgba(110, 60, 22, 0.22)" strokeWidth="0.9" />
+            {Array.from({ length: 8 }, (_, i) => {
+              const a = (Math.PI / 4) * i;
+              const x1 = Math.cos(a) * 6;
+              const y1 = Math.sin(a) * 6;
+              const x2 = Math.cos(a) * 38;
+              const y2 = Math.sin(a) * 38;
+              return (
+                <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} stroke="rgba(110, 60, 22, 0.5)" strokeWidth={i % 2 === 0 ? 1.6 : 0.9} />
+              );
+            })}
+            <polygon points="0,-42 4,-14 0,0 -4,-14" fill="rgba(110, 60, 22, 0.75)" />
+            <text x="0" y="-46" textAnchor="middle" fontSize="9" fontFamily='"IM Fell English SC", Georgia, serif' fill="rgba(70, 40, 12, 0.85)">N</text>
+          </g>
         </defs>
-        <rect width={VB.w} height={VB.h} fill="url(#conqr-ocean-glow)" />
-        <rect width={VB.w} height={VB.h} fill="url(#conqr-ocean-grid)" opacity={0.75} />
+        {/* Parchment base */}
+        <rect width={VB.w} height={VB.h} fill="url(#conqr-paper-glow)" />
+        <rect width={VB.w} height={VB.h} fill="rgba(180, 130, 60, 0.12)" filter="url(#conqr-paper-fiber)" />
+        {/* Subtle vignette */}
+        <rect width={VB.w} height={VB.h} fill="rgba(120, 80, 30, 0)"
+          style={{
+            // box-shadow inside an SVG rect via a stroke ring approach: a hollow band.
+          }}
+        />
+        <rect x="0" y="0" width={VB.w} height={VB.h} fill="none" stroke="rgba(80, 50, 20, 0.42)" strokeWidth="6" />
+        {/* Cartouche corner ornaments */}
+        <g className="pointer-events-none" aria-hidden opacity={0.85}>
+          {[[28, 28], [VB.w - 28, 28], [28, VB.h - 28], [VB.w - 28, VB.h - 28]].map(([x, y], i) => (
+            <g key={`cartouche-${i}`} transform={`translate(${x} ${y})`}>
+              <path
+                d="M -22 0 q 8 -14 22 -14 q 14 0 22 14 q -8 14 -22 14 q -14 0 -22 -14 Z"
+                fill="rgba(110, 60, 22, 0.07)"
+                stroke="rgba(110, 60, 22, 0.55)"
+                strokeWidth={1.1}
+              />
+              <circle cx="0" cy="0" r="3" fill="rgba(110, 60, 22, 0.6)" />
+            </g>
+          ))}
+        </g>
+        {/* Compass rose */}
+        <use href="#conqr-compass-rose" x={VB.w - 110} y={VB.h - 110} />
         <g className="pointer-events-none" aria-hidden>
           {CONTINENT_UNDERLAY_LAYERS.map((layer) =>
             layer.d ? (
@@ -439,22 +601,26 @@ export function RiskBoardMap({
         </g>
         <g className="pointer-events-none" aria-hidden>
           {CONTINENT_LABELS.map((label) => (
-            <g key={`continent-label-${label.continentId}`} opacity={0.84}>
+            <g key={`continent-label-${label.continentId}`} opacity={0.96}>
               <text
                 x={label.x}
                 y={label.y - 45}
                 textAnchor="middle"
-                className="fill-slate-300/80 font-mono text-[13px] font-bold uppercase tracking-[0.22em]"
-                style={{ textShadow: "0 2px 10px rgba(2,6,23,0.9)" }}
+                fontFamily='"IM Fell English SC", "EB Garamond", Georgia, serif'
+                className="text-[15px] font-bold uppercase tracking-[0.24em]"
+                fill="rgba(40, 22, 10, 0.85)"
+                style={{ textShadow: "0 1px 0 rgba(255, 246, 220, 0.55)" }}
               >
                 {label.label}
               </text>
               <text
                 x={label.x}
-                y={label.y - 29}
+                y={label.y - 28}
                 textAnchor="middle"
-                className="fill-cyan-200/75 font-mono text-[10px] font-semibold uppercase tracking-[0.18em]"
-                style={{ textShadow: "0 2px 8px rgba(2,6,23,0.9)" }}
+                fontFamily='"IM Fell English SC", Georgia, serif'
+                className="text-[11px] font-semibold uppercase tracking-[0.2em]"
+                fill="rgba(155, 28, 28, 0.85)"
+                style={{ textShadow: "0 1px 0 rgba(255, 246, 220, 0.55)" }}
               >
                 +{label.bonus} bonus
               </text>
@@ -468,20 +634,36 @@ export function RiskBoardMap({
 
           return (
             <g key={`${t.id}-body`}>
+              {/* Faint outer ink halo to seat the territory on parchment. */}
               <path
                 d={t.pathData}
                 fill={fillFor(t.id)}
-                stroke={STROKE_DEFAULT}
-                strokeWidth={1.6}
+                stroke="rgba(50, 28, 12, 0.85)"
+                strokeWidth={2.1}
+                strokeLinejoin="round"
                 className="pointer-events-none transition-opacity duration-75 ease-out"
                 filter="url(#conqr-territory-depth)"
+              />
+              {/* Inner ink wobble: re-stroke with the ink-bleed filter for hand-drawn feel. */}
+              <path
+                d={t.pathData}
+                fill="none"
+                stroke={STROKE_DEFAULT}
+                strokeWidth={1.1}
+                strokeLinejoin="round"
+                strokeDasharray="0.5 1.4"
+                opacity={0.7}
+                filter="url(#conqr-ink-bleed)"
+                className="pointer-events-none"
               />
               <text
                 x={cx}
                 y={cy - 6}
                 textAnchor="middle"
-                className="pointer-events-none fill-slate-200 text-[10px] font-semibold"
-                style={{ textShadow: "0 1px 4px #000" }}
+                fontFamily='"IM Fell English SC", Georgia, serif'
+                className="pointer-events-none text-[10px] font-semibold"
+                fill="rgba(40, 22, 10, 0.95)"
+                style={{ textShadow: "0 1px 0 rgba(255, 246, 220, 0.7)" }}
               >
                 {t.name}
               </text>
@@ -493,8 +675,10 @@ export function RiskBoardMap({
                   cx={cx}
                   cy={cy + 14}
                   r={14}
-                  className="pointer-events-none fill-slate-950 stroke-cyan-500/50"
+                  fill="rgba(245, 232, 197, 0.95)"
+                  stroke="rgba(70, 40, 12, 0.85)"
                   strokeWidth={1.5}
+                  className="pointer-events-none"
                 />
               )}
               {armies > 0 && (
@@ -502,7 +686,9 @@ export function RiskBoardMap({
                   x={cx}
                   y={cy + 18}
                   textAnchor="middle"
-                  className="pointer-events-none fill-cyan-200 font-mono text-[12px] font-bold"
+                  fontFamily='"IM Fell English SC", "EB Garamond", Georgia, serif'
+                  className="pointer-events-none text-[12px] font-bold"
+                  fill="rgba(40, 22, 10, 1)"
                 >
                   {armies}
                 </text>
@@ -525,17 +711,17 @@ export function RiskBoardMap({
                 <motion.path
                   key={`acc-${id}`}
                   d={t.pathData}
-                  fill={isFortifySource ? "rgba(52, 211, 153, 0.2)" : focused ? "rgba(52, 211, 153, 0.16)" : "rgba(52, 211, 153, 0.06)"}
-                  stroke="rgba(52, 211, 153, 0.92)"
+                  fill={isFortifySource ? "rgba(44, 107, 58, 0.28)" : focused ? "rgba(44, 107, 58, 0.22)" : "rgba(44, 107, 58, 0.1)"}
+                  stroke="rgba(36, 90, 50, 0.95)"
                   strokeWidth={isFortifySource ? 5.5 : focused ? 5 : 3.5}
                   strokeLinejoin="round"
                   strokeDasharray={focused ? undefined : "10 7"}
                   style={{
                     filter: isFortifySource
-                      ? "drop-shadow(0 0 12px rgba(52, 211, 153, 0.86))"
+                      ? "drop-shadow(0 0 12px rgba(44, 107, 58, 0.6))"
                       : focused
-                      ? "drop-shadow(0 0 10px rgba(52, 211, 153, 0.72))"
-                      : "drop-shadow(0 0 7px rgba(52, 211, 153, 0.45))",
+                      ? "drop-shadow(0 0 10px rgba(44, 107, 58, 0.5))"
+                      : "drop-shadow(0 0 7px rgba(44, 107, 58, 0.35))",
                   }}
                   animate={
                     !shouldPulse
@@ -561,17 +747,64 @@ export function RiskBoardMap({
                 <motion.path
                   key={`atk-adj-${id}`}
                   d={t.pathData}
-                  fill="rgba(248, 113, 113, 0.1)"
-                  stroke="rgba(248, 113, 113, 0.95)"
+                  fill="rgba(155, 28, 28, 0.18)"
+                  stroke="rgba(155, 28, 28, 0.95)"
                   strokeWidth={4}
                   strokeLinejoin="round"
                   strokeDasharray="8 5"
-                  style={{ filter: "drop-shadow(0 0 9px rgba(248, 113, 113, 0.58))" }}
+                  style={{ filter: "drop-shadow(0 0 9px rgba(155, 28, 28, 0.5))" }}
                   animate={prefersReducedMotion ? undefined : { strokeOpacity: [1, 0.5, 1] }}
                   transition={prefersReducedMotion ? undefined : { duration: 1.25, repeat: Infinity, ease: "easeInOut" }}
                 />
               );
             })}
+          </g>
+        )}
+        {threatBorderIds.size > 0 && (
+          <g className="pointer-events-none" aria-hidden>
+            {[...threatBorderIds].map((id) => {
+              const t = TERRITORY_BY_ID[id];
+              if (!t) return null;
+              return (
+                <motion.path
+                  key={`threat-${id}`}
+                  d={t.pathData}
+                  fill="none"
+                  stroke="rgba(155, 28, 28, 0.6)"
+                  strokeWidth={3.2}
+                  strokeLinejoin="round"
+                  strokeDasharray="3 5"
+                  style={{ filter: "drop-shadow(0 0 6px rgba(155, 28, 28, 0.35))" }}
+                  animate={prefersReducedMotion ? undefined : { strokeOpacity: [0.95, 0.45, 0.95] }}
+                  transition={prefersReducedMotion ? undefined : { duration: 1.8, repeat: Infinity, ease: "easeInOut" }}
+                />
+              );
+            })}
+          </g>
+        )}
+        {attackArrow && (
+          <AttackArrow
+            key={`arrow-${attackArrow.revision}-${attackArrow.from}-${attackArrow.to}-${attackArrow.kind}`}
+            from={attackArrow.from}
+            to={attackArrow.to}
+            accent={attackArrow.accent}
+            kind={attackArrow.kind}
+            captured={attackArrow.captured}
+            reducedMotion={prefersReducedMotion === true}
+          />
+        )}
+        {burstAnchors.length > 0 && (
+          <g className="pointer-events-none" aria-hidden>
+            {burstAnchors.map(({ playerIndex, x, y, emote }) => (
+              <MapEmoteBurst
+                key={`burst-${playerIndex}-${emote.key}`}
+                x={x}
+                y={y}
+                emoteId={emote.emoteId}
+                playerIndex={playerIndex}
+                reducedMotion={prefersReducedMotion === true}
+              />
+            ))}
           </g>
         )}
         {orderedTerritories.map((t) => {
@@ -604,7 +837,7 @@ export function RiskBoardMap({
 
   return (
     <div
-      className={`relative w-full touch-manipulation select-none border bg-slate-950/80 shadow-[inset_0_0_60px_rgba(0,0,0,0.5)] ${
+      className={`relative w-full touch-manipulation select-none border bg-[color:var(--parchment-deep)] shadow-[inset_0_0_60px_rgba(110,70,30,0.35)] ${
         mobileFillHeight
           ? joinBottom
             ? "flex h-full min-h-0 max-h-none flex-col rounded-t-2xl rounded-b-none"
@@ -612,8 +845,8 @@ export function RiskBoardMap({
           : "max-h-[min(88vh,900px)] rounded-2xl"
       } ${
         yourTurn
-          ? "border-emerald-400/80 ring-2 ring-emerald-400/50 ring-offset-2 ring-offset-slate-950"
-          : "border-white/10"
+          ? "border-[color:var(--wax-emerald)] ring-2 ring-[color:var(--wax-emerald)]/45 ring-offset-2 ring-offset-[color:var(--parchment-deep)]"
+          : "border-[color:var(--paper-stroke)]"
       }`}
     >
       <div
@@ -645,13 +878,13 @@ export function RiskBoardMap({
           <SpinBonusCaptureHud snapshot={snapshot} myPlayerIndex={myPlayerIndex ?? null} />
         </div>
       )}
-      <p className="pointer-events-none absolute bottom-2 right-2 max-w-[14rem] text-right font-mono text-xs text-slate-500 md:max-w-[12rem] md:text-[10px]">
+      <p className="pointer-events-none absolute bottom-2 right-2 max-w-[14rem] text-right font-mono text-xs text-[color:var(--ink-faint)] md:max-w-[12rem] md:text-[10px]">
         {yourTurn && mapHint ? (
-          <span className="rounded-lg border border-emerald-400/25 bg-slate-950/80 px-2 py-1 text-emerald-200/95 shadow-md backdrop-blur-sm">
+          <span className="parchment-surface rounded-lg px-2 py-1 text-[color:var(--wax-emerald)] shadow-md">
             {mapHint}
           </span>
         ) : yourTurn ? (
-          <span className="text-emerald-300/95">Your turn: tap the map</span>
+          <span className="text-[color:var(--wax-emerald)]">Your turn: tap the map</span>
         ) : mobileHorizontalScroll ? (
           <span>Swipe sideways for the full board</span>
         ) : (
@@ -673,4 +906,207 @@ function centroid(path: string): [number, number] {
     n += 1;
   }
   return n ? [sx / n, sy / n] : [600, 360];
+}
+
+/** Quadratic arc from a→b with a constant curvature offset perpendicular to the chord. */
+function arcPath(ax: number, ay: number, bx: number, by: number, curvature = 0.22): string {
+  const mx = (ax + bx) / 2;
+  const my = (ay + by) / 2;
+  const dx = bx - ax;
+  const dy = by - ay;
+  const nx = -dy;
+  const ny = dx;
+  const len = Math.hypot(nx, ny) || 1;
+  const cx = mx + (nx / len) * Math.hypot(dx, dy) * curvature;
+  const cy = my + (ny / len) * Math.hypot(dx, dy) * curvature;
+  return `M ${ax.toFixed(1)} ${ay.toFixed(1)} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${bx.toFixed(1)} ${by.toFixed(1)}`;
+}
+
+/**
+ * Animated parchment arrow drawn between two territories. Handles the Pacific
+ * wrap for the Alaska↔Kamchatka chord by drawing two short arcs to the map
+ * edges, mirroring how adjacency links render.
+ */
+function AttackArrow({
+  from,
+  to,
+  accent,
+  kind,
+  captured,
+  reducedMotion,
+}: {
+  from: string;
+  to: string;
+  accent: string;
+  kind: "combat" | "preview";
+  captured: boolean;
+  reducedMotion: boolean;
+}) {
+  const tFrom = TERRITORY_BY_ID[from];
+  const tTo = TERRITORY_BY_ID[to];
+  if (!tFrom || !tTo) return null;
+  const [fx, fy] = centroid(tFrom.pathData);
+  const [tx, ty] = centroid(tTo.pathData);
+  const isWrap =
+    PACIFIC_WRAP_TERRITORY_IDS.has(from) && PACIFIC_WRAP_TERRITORY_IDS.has(to);
+  const baseWidth = kind === "preview" ? 2.8 : 4;
+  const dur = reducedMotion ? 0.001 : 0.7;
+  const lifetime = reducedMotion ? 0.5 : kind === "preview" ? 1.5 : 1.6;
+
+  /** Two-arc path for the Pacific wrap; otherwise single arc. */
+  if (isWrap) {
+    const leftArc = arcPath(fx, fy, MAP_EDGE_PAD, fy, 0.15);
+    const rightArc = arcPath(VB.w - MAP_EDGE_PAD, ty, tx, ty, 0.15);
+    return (
+      <motion.g
+        className="pointer-events-none"
+        aria-hidden
+        initial={{ opacity: 0 }}
+        animate={{ opacity: [0, 1, 1, 0] }}
+        transition={{ duration: lifetime, ease: "easeOut", times: [0, 0.2, 0.7, 1] }}
+      >
+        <motion.path
+          d={leftArc}
+          stroke={accent}
+          strokeWidth={baseWidth}
+          fill="none"
+          strokeLinecap="round"
+          initial={reducedMotion ? undefined : { pathLength: 0 }}
+          animate={reducedMotion ? undefined : { pathLength: 1 }}
+          transition={reducedMotion ? undefined : { duration: dur, ease: "easeOut" }}
+          style={{ filter: "drop-shadow(0 0 6px rgba(155, 28, 28, 0.35))" }}
+        />
+        <motion.path
+          d={rightArc}
+          stroke={accent}
+          strokeWidth={baseWidth}
+          fill="none"
+          strokeLinecap="round"
+          initial={reducedMotion ? undefined : { pathLength: 0 }}
+          animate={reducedMotion ? undefined : { pathLength: 1 }}
+          transition={reducedMotion ? undefined : { duration: dur, ease: "easeOut", delay: dur * 0.45 }}
+          style={{ filter: "drop-shadow(0 0 6px rgba(155, 28, 28, 0.35))" }}
+        />
+        <ArrowHead x={tx} y={ty} angleDeg={0} color={accent} captured={captured} />
+      </motion.g>
+    );
+  }
+
+  const d = arcPath(fx, fy, tx, ty, 0.22);
+  /** Pre-compute the angle at the destination by sampling the arc near its end. */
+  const cx = (fx + tx) / 2 + (-(ty - fy) / Math.hypot(tx - fx, ty - fy) || 0) * Math.hypot(tx - fx, ty - fy) * 0.22;
+  const cy = (fy + ty) / 2 + ((tx - fx) / Math.hypot(tx - fx, ty - fy) || 0) * Math.hypot(tx - fx, ty - fy) * 0.22;
+  const angleDeg = (Math.atan2(ty - cy, tx - cx) * 180) / Math.PI;
+
+  return (
+    <motion.g
+      className="pointer-events-none"
+      aria-hidden
+      initial={{ opacity: 0 }}
+      animate={{ opacity: [0, 1, 1, 0] }}
+      transition={{ duration: lifetime, ease: "easeOut", times: [0, 0.18, 0.72, 1] }}
+    >
+      {/* Feathered ink halo */}
+      <motion.path
+        d={d}
+        stroke={accent}
+        strokeWidth={baseWidth + 4}
+        fill="none"
+        strokeLinecap="round"
+        opacity={0.15}
+        initial={reducedMotion ? undefined : { pathLength: 0 }}
+        animate={reducedMotion ? undefined : { pathLength: 1 }}
+        transition={reducedMotion ? undefined : { duration: dur, ease: "easeOut" }}
+      />
+      <motion.path
+        d={d}
+        stroke={accent}
+        strokeWidth={baseWidth}
+        fill="none"
+        strokeLinecap="round"
+        strokeDasharray={kind === "preview" ? "7 6" : undefined}
+        initial={reducedMotion ? undefined : { pathLength: 0 }}
+        animate={reducedMotion ? undefined : { pathLength: 1 }}
+        transition={reducedMotion ? undefined : { duration: dur, ease: "easeOut" }}
+        style={{ filter: "drop-shadow(0 0 6px rgba(155, 28, 28, 0.35))" }}
+      />
+      <ArrowHead x={tx} y={ty} angleDeg={angleDeg} color={accent} captured={captured} />
+    </motion.g>
+  );
+}
+
+function ArrowHead({
+  x,
+  y,
+  angleDeg,
+  color,
+  captured,
+}: {
+  x: number;
+  y: number;
+  angleDeg: number;
+  color: string;
+  captured: boolean;
+}) {
+  return (
+    <g transform={`translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${angleDeg.toFixed(1)})`}>
+      <path
+        d="M -10 -7 L 0 0 L -10 7 Z"
+        fill={color}
+        stroke={color}
+        strokeLinejoin="round"
+        strokeWidth={1.5}
+      />
+      {captured && (
+        <circle cx={-14} cy={0} r={3.2} fill="rgba(245, 232, 197, 0.95)" stroke={color} strokeWidth={1.5} />
+      )}
+    </g>
+  );
+}
+
+function MapEmoteBurst({
+  x,
+  y,
+  emoteId,
+  playerIndex,
+  reducedMotion,
+}: {
+  x: number;
+  y: number;
+  emoteId: ActiveEmote["emoteId"];
+  playerIndex: number;
+  reducedMotion: boolean;
+}) {
+  const def = EMOTE_BY_ID[emoteId];
+  if (!def) return null;
+  const ink =
+    PLAYER_INK_COLORS[((playerIndex % PLAYER_INK_COLORS.length) + PLAYER_INK_COLORS.length) % PLAYER_INK_COLORS.length] ??
+    "#1a1006";
+  return (
+    <motion.g
+      initial={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.6 }}
+      animate={
+        reducedMotion
+          ? { opacity: [0, 1, 1, 0] }
+          : { opacity: [0, 1, 1, 0], scale: [0.6, 1.1, 1, 0.95], y: [0, -8, -10, -14] }
+      }
+      transition={{ duration: reducedMotion ? 0.4 : 1.6, ease: "easeOut", times: [0, 0.2, 0.7, 1] }}
+      style={{ transformBox: "fill-box", transformOrigin: "center" }}
+    >
+      <g transform={`translate(${x.toFixed(1)} ${(y - 28).toFixed(1)})`}>
+        <circle
+          cx={0}
+          cy={0}
+          r={20}
+          fill="rgba(245, 232, 197, 0.95)"
+          stroke={ink}
+          strokeWidth={1.6}
+          filter="url(#conqr-territory-depth)"
+        />
+        <svg x={-14} y={-14} width={28} height={28} viewBox="0 0 64 64" style={{ color: ink }}>
+          {def.paths}
+        </svg>
+      </g>
+    </motion.g>
+  );
 }
