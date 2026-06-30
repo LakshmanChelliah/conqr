@@ -1,8 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { Users } from "lucide-react";
+import { Users, Volume2, VolumeX } from "lucide-react";
 import type PartySocket from "partysocket";
+import { EmoteBubble } from "@/components/emote-bubble";
+import type { ActiveEmote } from "@/lib/active-emotes";
 import { PLAYER_TERRITORY_FILLS } from "@/lib/player-colors";
 import { initials as initialsFromName } from "@/lib/room-header-copy";
 import type { ClientToServerMessage, RoomSnapshot } from "@/types/game-room";
@@ -19,6 +21,10 @@ type Props = {
   myConnectionId: string | null;
   pendingResumePlayerIndex?: number | null;
   socketRef: React.RefObject<PartySocket | null>;
+  /** Most recent visible emote per playerIndex; consumer keeps the freshness logic. */
+  activeEmotes?: ReadonlyMap<number, ActiveEmote>;
+  mutedSeats?: ReadonlySet<number>;
+  onToggleMute?: (playerIndex: number) => void;
 };
 
 export function InGameSquadRoster({
@@ -26,6 +32,9 @@ export function InGameSquadRoster({
   myConnectionId,
   pendingResumePlayerIndex = null,
   socketRef,
+  activeEmotes,
+  mutedSeats,
+  onToggleMute,
 }: Props) {
   const [confirmForfeit, setConfirmForfeit] = useState(false);
   const { players, phase } = snapshot;
@@ -97,20 +106,32 @@ export function InGameSquadRoster({
                   : p.status === "disconnected"
                     ? "Reconnecting"
                     : "Active";
+            const emote = activeEmotes?.get(p.playerIndex);
+            const muted = mutedSeats?.has(p.playerIndex) ?? false;
             return (
               <li
                 key={p.connectionId || `seat-${p.playerIndex}`}
-                className={`flex min-h-14 items-center gap-4 rounded-xl border px-4 py-3 md:min-h-[52px] ${accent}`}
+                className={`relative flex min-h-14 items-center gap-4 rounded-xl border px-4 py-3 md:min-h-[52px] ${accent}`}
               >
-                <div
-                  className="display-serif flex h-12 w-12 shrink-0 items-center justify-center rounded-full border-2 font-mono text-base font-bold text-[color:var(--parchment-bg)] shadow-inner md:h-11 md:w-11 md:text-sm"
-                  style={{
-                    backgroundColor: swatch.replace(/0\.\d+/, "0.92"),
-                    borderColor: "rgba(40, 22, 10, 0.55)",
-                    boxShadow: "inset 0 1px 0 rgba(255, 246, 220, 0.25), 0 1px 4px rgba(40, 22, 10, 0.35)",
-                  }}
-                >
-                  {initialsFromName(badge === "?" ? "?" : badge)}
+                <div className="relative">
+                  <div
+                    className="display-serif flex h-12 w-12 shrink-0 items-center justify-center rounded-full border-2 font-mono text-base font-bold text-[color:var(--parchment-bg)] shadow-inner md:h-11 md:w-11 md:text-sm"
+                    style={{
+                      backgroundColor: swatch.replace(/0\.\d+/, "0.92"),
+                      borderColor: "rgba(40, 22, 10, 0.55)",
+                      boxShadow: "inset 0 1px 0 rgba(255, 246, 220, 0.25), 0 1px 4px rgba(40, 22, 10, 0.35)",
+                    }}
+                  >
+                    {initialsFromName(badge === "?" ? "?" : badge)}
+                  </div>
+                  <div className="absolute -right-2 -top-2 z-[1]">
+                    <EmoteBubble
+                      emoteId={emote?.emoteId ?? null}
+                      emoteKey={emote?.key ?? null}
+                      colorIndex={p.colorIndex}
+                      size="sm"
+                    />
+                  </div>
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-base font-medium text-[color:var(--ink-strong)] md:text-sm">{label}</p>
@@ -128,6 +149,21 @@ export function InGameSquadRoster({
                     <span className="rounded-md border border-[color:var(--wax-red)]/45 bg-[color:var(--wax-red)]/12 px-2 py-1 text-xs font-semibold uppercase tracking-wide text-[color:var(--wax-red)] md:text-[10px]">
                       You
                     </span>
+                  )}
+                  {!isYou && onToggleMute && (
+                    <button
+                      type="button"
+                      onClick={() => onToggleMute(p.playerIndex)}
+                      aria-pressed={muted}
+                      aria-label={muted ? `Unmute emotes from ${label}` : `Mute emotes from ${label}`}
+                      className={`mt-1 inline-flex h-7 w-7 items-center justify-center rounded-md border transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--wax-gold)] ${
+                        muted
+                          ? "border-[color:var(--wax-red)]/55 bg-[color:var(--wax-red)]/15 text-[color:var(--wax-red)] hover:bg-[color:var(--wax-red)]/25"
+                          : "border-[color:var(--paper-stroke)] bg-[color:var(--parchment-inset)]/70 text-[color:var(--ink-faint)] hover:text-[color:var(--ink-strong)]"
+                      }`}
+                    >
+                      {muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
+                    </button>
                   )}
                 </div>
               </li>

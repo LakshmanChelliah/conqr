@@ -15,12 +15,14 @@ import { InGameSquadRoster } from "@/components/in-game-squad-roster";
 import { MatchStatsPanel } from "@/components/match-stats-panel";
 import { RiskBoardMap } from "@/components/RiskBoardMap";
 import { TERRITORY_BY_ID } from "@/data/risk-board";
+import { useEmoteFeed } from "@/hooks/use-emote-feed";
+import type { EmoteEvent } from "@/hooks/use-game-socket";
 import { useMobileMapLayout } from "@/hooks/use-mobile-map";
 import { COMBAT_DICE_ROLL_MS, COMBAT_DICE_SPRING_SETTLE_MS, combatDiceFeedbackDelayMs } from "@/lib/combat-dice-timing";
 import { localBattleOutcome } from "@/lib/combat-outcome";
 import { computeAcceptableTerritoryIds } from "@/lib/map-acceptable-inputs";
 import { getMobileBattleGuidance } from "@/lib/mobile-battle-guidance";
-import type { ClientToServerMessage, RoomSnapshot } from "@/types/game-room";
+import type { ClientToServerMessage, EmoteId, RoomSnapshot } from "@/types/game-room";
 
 type Props = {
   snapshot: RoomSnapshot;
@@ -30,6 +32,10 @@ type Props = {
   socketRef: React.RefObject<PartySocket | null>;
   /** When true, hide the combat dice overlay (e.g. game-over modal is taking focus). */
   suppressDiceOverlay?: boolean;
+  emoteEvents?: readonly EmoteEvent[];
+  onSendEmote?: (emoteId: EmoteId) => void;
+  /** Re-opens the first-run tutorial overlay; rendered as a "?" affordance in the HUD. */
+  onOpenTutorial?: () => void;
 };
 
 const MOBILE_CAPTURE_PROMPT_BUFFER_MS = 1250;
@@ -54,7 +60,20 @@ export function GameBattleView({
   pendingResumePlayerIndex = null,
   socketRef,
   suppressDiceOverlay,
+  emoteEvents,
+  onSendEmote,
+  onOpenTutorial,
 }: Props) {
+  const [mutedSeats, setMutedSeats] = useState<Set<number>>(() => new Set<number>());
+  const toggleMute = useCallback((playerIndex: number) => {
+    setMutedSeats((prev) => {
+      const next = new Set(prev);
+      if (next.has(playerIndex)) next.delete(playerIndex);
+      else next.add(playerIndex);
+      return next;
+    });
+  }, []);
+  const emoteFeed = useEmoteFeed(emoteEvents ?? [], mutedSeats);
   const mobileMap = useMobileMapLayout();
   const [mobileMapFullscreen, setMobileMapFullscreen] = useState(false);
   const isMobileMapFullscreen = mobileMap && mobileMapFullscreen;
@@ -479,8 +498,10 @@ export function GameBattleView({
     mobileHorizontalScroll: mobileMap,
     mobileFullscreen: isMobileMapFullscreen,
     joinBottomWithPanel: Boolean(isMobileMapFullscreen),
+    activeEmotes: emoteFeed,
   } as const;
 
+  const seated = mySeat?.status === "active" || mySeat?.status === "disconnected";
   const gameHud = (
     <GameHUD
       snapshot={snapshot}
@@ -498,6 +519,8 @@ export function GameBattleView({
       suppressCaptureControls={mobileMap}
       suppressFortifyControls={mobileMap}
       suppressPhaseAdvanceControls={isMobileMapFullscreen}
+      onSendEmote={seated ? onSendEmote : undefined}
+      onOpenTutorial={onOpenTutorial}
     />
   );
   const mobileFullscreenPhaseAdvanceButton =
@@ -661,6 +684,9 @@ export function GameBattleView({
         myConnectionId={myConnectionId}
         pendingResumePlayerIndex={pendingResumePlayerIndex}
         socketRef={socketRef}
+        activeEmotes={emoteFeed}
+        mutedSeats={mutedSeats}
+        onToggleMute={toggleMute}
       />
       </motion.div>
 

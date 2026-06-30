@@ -1,4 +1,5 @@
 import type * as Party from "partykit/server";
+import { createEmoteRateLimiter, type EmoteRateLimiter } from "./emote-rate-limiter";
 import {
   applyForfeitEffects,
   applyGameMessage,
@@ -13,9 +14,11 @@ import {
 } from "./risk-engine";
 import {
   DEFAULT_GAME_LOBBY_SETTINGS,
+  EMOTE_IDS,
   mergeGameLobbySettings,
   RECONNECT_GRACE_MS,
   type ClientToServerMessage,
+  type EmoteId,
   type GameLobbySettings,
   type PlayerPublic,
   type RoomSnapshot,
@@ -23,6 +26,11 @@ import {
 } from "../src/types/game-room";
 
 const MAX_NAME_LENGTH = 24;
+
+/** Window (ms) over which `EMOTE_RATE_LIMIT_MAX` is enforced per seat. */
+const EMOTE_RATE_LIMIT_WINDOW_MS = 10_000;
+const EMOTE_RATE_LIMIT_MAX = 4;
+const EMOTE_ID_SET: ReadonlySet<string> = new Set(EMOTE_IDS);
 
 function sanitizeLobbySettings(s: GameLobbySettings): GameLobbySettings {
   const clamp = (v: number, lo: number, hi: number) =>
@@ -34,6 +42,7 @@ function sanitizeLobbySettings(s: GameLobbySettings): GameLobbySettings {
     setupPlacementsPerTurn: clamp(s.setupPlacementsPerTurn, 1, 10),
     /** Default true when omitted (older persisted snapshots). */
     turboAttackByDefault: s.turboAttackByDefault !== false,
+    showThreatIndicators: Boolean(s.showThreatIndicators),
   };
 }
 
@@ -152,6 +161,12 @@ function parseClientMessage(raw: string): ClientToServerMessage | null {
         ? { type: "resumeSeat", resumeToken }
         : null;
     }
+    if (t === "emote") {
+      const emoteId = (data as { emoteId?: unknown }).emoteId;
+      if (typeof emoteId !== "string") return null;
+      if (!EMOTE_ID_SET.has(emoteId)) return null;
+      return { type: "emote", emoteId: emoteId as EmoteId };
+    }
     return null;
   } catch {
     return null;
@@ -165,6 +180,11 @@ export default class Server implements Party.Server {
   private hostConnectionId: string | null = null;
   private gameSession: GameSession | null = null;
   private lobbyGameSettings: GameLobbySettings = DEFAULT_GAME_LOBBY_SETTINGS;
+  /** Sliding-window emote rate limiter; seat key is connectionId in lobby and playerIndex.toString() in-match. */
+  private emoteLimiter: EmoteRateLimiter = createEmoteRateLimiter({
+    windowMs: EMOTE_RATE_LIMIT_WINDOW_MS,
+    max: EMOTE_RATE_LIMIT_MAX,
+  });
 
   constructor(readonly room: Party.Room) {}
 
@@ -302,6 +322,45 @@ export default class Server implements Party.Server {
     const parsed = parseClientMessage(message);
     if (!parsed) return;
 
+    if (parsed.type === "emote") {
+      let playerIndex: number | null = null;
+      let seatKey: string | null = null;
+      if (this.gameSession) {
+        const seat = this.gameSession.players.find(
+          (p) =>
+            p.connectionId === sender.id &&
+            (p.status === "active" || p.status === "disconnected")
+        );
+        if (!seat) return;
+        playerIndex = seat.playerIndex;
+        seatKey = `seat:${seat.playerIndex}`;
+      } else {
+        const row = this.lobby.get(sender.id);
+        if (!row) return;
+        const rows = this.sortedLobby();
+        const idx = rows.findIndex((r) => r.connectionId === sender.id);
+        playerIndex = idx;
+        seatKey = `lobby:${sender.id}`;
+      }
+      if (playerIndex == null || seatKey == null) return;
+      const now = Date.now();
+      if (!this.emoteLimiter.accept(seatKey, now)) {
+        const rej: ServerToClientMessage = { type: "actionRejected", reason: "Emote rate limit — slow down." };
+        sender.send(JSON.stringify(rej));
+        return;
+      }
+      const broadcast: ServerToClientMessage = {
+        type: "emoteBroadcast",
+        playerIndex,
+        emoteId: parsed.emoteId,
+        atMs: now,
+      };
+      // Intentionally do NOT bump revision: emotes are ephemeral and never
+      // change snapshot state.
+      this.room.broadcast(JSON.stringify(broadcast));
+      return;
+    }
+
     if (parsed.type === "setLobbyGameSettings") {
       if (this.gameSession) return;
       if (sender.id !== this.hostConnectionId) {
@@ -362,6 +421,7 @@ export default class Server implements Party.Server {
       }
       this.gameSession = started.session;
       this.lobby.clear();
+      this.emoteLimiter.clear();
       this.bump();
       this.broadcastSnapshot();
       for (const p of this.gameSession.players) {
@@ -389,6 +449,7 @@ export default class Server implements Party.Server {
       const colorByConn = new Map(prior.map((p) => [p.connectionId, p.colorIndex]));
       this.gameSession = null;
       this.lobby.clear();
+      this.emoteLimiter.clear();
       let connectedAt = Date.now();
       for (const c of this.room.getConnections()) {
         const nm = nameByConn.get(c.id) ?? "";

@@ -12,8 +12,10 @@ import {
   TERRITORY_BY_ID,
   type Territory,
 } from "@/data/risk-board";
+import type { ActiveEmote } from "@/lib/active-emotes";
 import { CONTINENT_FILL, CONTINENT_STROKE, CONTINENT_UNDERLAY_LAYERS } from "@/lib/continent-underlay";
-import { PLAYER_TERRITORY_FILLS, STROKE_DEFAULT, UNCLAIMED_FILL } from "@/lib/player-colors";
+import { EMOTE_BY_ID } from "@/lib/emotes";
+import { PLAYER_INK_COLORS, PLAYER_TERRITORY_FILLS, STROKE_DEFAULT, UNCLAIMED_FILL } from "@/lib/player-colors";
 import type { RoomSnapshot } from "@/types/game-room";
 
 const VB = { w: 1200, h: 720 };
@@ -221,6 +223,8 @@ type Props = {
   mobileFullscreen?: boolean;
   /** Mobile fullscreen: flat bottom edge when the battle dock sits below the map (not overlaying). */
   joinBottomWithPanel?: boolean;
+  /** Latest visible emote per playerIndex; renders a burst over their lead territory. */
+  activeEmotes?: ReadonlyMap<number, ActiveEmote>;
 };
 
 export function RiskBoardMap({
@@ -236,6 +240,7 @@ export function RiskBoardMap({
   mobileHorizontalScroll,
   mobileFullscreen = false,
   joinBottomWithPanel = false,
+  activeEmotes,
 }: Props) {
   const prefersReducedMotion = useReducedMotion();
   const yourTurn =
@@ -362,6 +367,110 @@ export function RiskBoardMap({
     }
     return out;
   }, [acceptableTerritoryIds, attackOpponentAdjacentIds]);
+
+  /** Tactical danger borders (opt-in): my territories where an enemy neighbour out-stacks me by 2+. */
+  const threatBorderIds = useMemo(() => {
+    if (
+      snapshot.gameRules?.showThreatIndicators !== true ||
+      snapshot.phase !== "playing" ||
+      myPlayerIndex === null
+    ) {
+      return EMPTY_ADJ_IDS;
+    }
+    const ts = snapshot.territoryState;
+    const out = new Set<string>();
+    for (const t of TERRITORIES) {
+      if ((ts[t.id]?.ownerIndex ?? -1) !== myPlayerIndex) continue;
+      const myArmies = ts[t.id]?.armies ?? 0;
+      for (const adjId of t.adjacency) {
+        const o = ts[adjId]?.ownerIndex ?? -1;
+        if (o < 0 || o === myPlayerIndex) continue;
+        const enemyArmies = ts[adjId]?.armies ?? 0;
+        if (enemyArmies - myArmies >= 2) {
+          out.add(t.id);
+          break;
+        }
+      }
+    }
+    return out;
+  }, [snapshot.gameRules?.showThreatIndicators, snapshot.phase, snapshot.territoryState, myPlayerIndex]);
+
+  /**
+   * Active attack arrow: either the just-resolved combat from snapshot.lastCombat
+   * (animated arc, persists ~1.5s) or a faint hover preview when the active
+   * player has picked their attacker.
+   */
+  const attackArrow = useMemo(() => {
+    const lc = snapshot.lastCombat;
+    if (lc && lc.fromTerritoryId !== lc.toTerritoryId) {
+      const seat = lc.attackerPlayerIndex;
+      const accent =
+        typeof seat === "number"
+          ? PLAYER_INK_COLORS[((seat % PLAYER_INK_COLORS.length) + PLAYER_INK_COLORS.length) % PLAYER_INK_COLORS.length]
+          : "rgba(155, 28, 28, 0.95)";
+      return {
+        from: lc.fromTerritoryId,
+        to: lc.toTerritoryId,
+        accent,
+        kind: "combat" as const,
+        captured: Boolean(lc.captured),
+        revision: snapshot.revision,
+      };
+    }
+    if (
+      snapshot.phase === "playing" &&
+      snapshot.playing?.subPhase === "attack" &&
+      attackFromId &&
+      attackFromId !== selectedTerritoryId &&
+      selectedTerritoryId
+    ) {
+      const targetOwner = snapshot.territoryState[selectedTerritoryId]?.ownerIndex ?? -1;
+      if (targetOwner !== myPlayerIndex && selectedTerritoryId !== attackFromId) {
+        return {
+          from: attackFromId,
+          to: selectedTerritoryId,
+          accent: "rgba(155, 28, 28, 0.78)",
+          kind: "preview" as const,
+          captured: false,
+          revision: snapshot.revision,
+        };
+      }
+    }
+    return null;
+  }, [
+    snapshot.lastCombat,
+    snapshot.phase,
+    snapshot.playing,
+    snapshot.revision,
+    snapshot.territoryState,
+    attackFromId,
+    selectedTerritoryId,
+    myPlayerIndex,
+  ]);
+
+  /** Lead territory per player (highest army count) — used to anchor emote bursts. */
+  const burstAnchors = useMemo(() => {
+    if (!activeEmotes || activeEmotes.size === 0) return [] as Array<{ playerIndex: number; x: number; y: number; emote: ActiveEmote }>;
+    const leaders = new Map<number, { tid: string; armies: number }>();
+    for (const t of TERRITORIES) {
+      const cell = snapshot.territoryState[t.id];
+      if (!cell || cell.ownerIndex < 0) continue;
+      const prev = leaders.get(cell.ownerIndex);
+      if (!prev || cell.armies > prev.armies) {
+        leaders.set(cell.ownerIndex, { tid: t.id, armies: cell.armies });
+      }
+    }
+    const out: Array<{ playerIndex: number; x: number; y: number; emote: ActiveEmote }> = [];
+    for (const [playerIndex, emote] of activeEmotes) {
+      const lead = leaders.get(playerIndex);
+      if (!lead) continue;
+      const meta = TERRITORY_BY_ID[lead.tid];
+      if (!meta) continue;
+      const [x, y] = centroid(meta.pathData);
+      out.push({ playerIndex, x, y, emote });
+    }
+    return out;
+  }, [activeEmotes, snapshot.territoryState]);
 
   /** SVG hex r=24 → ~48px wide; screen hits need a larger slop (Risk board uses small tiles). */
   const HIT_RADIUS = 44;
@@ -651,6 +760,53 @@ export function RiskBoardMap({
             })}
           </g>
         )}
+        {threatBorderIds.size > 0 && (
+          <g className="pointer-events-none" aria-hidden>
+            {[...threatBorderIds].map((id) => {
+              const t = TERRITORY_BY_ID[id];
+              if (!t) return null;
+              return (
+                <motion.path
+                  key={`threat-${id}`}
+                  d={t.pathData}
+                  fill="none"
+                  stroke="rgba(155, 28, 28, 0.6)"
+                  strokeWidth={3.2}
+                  strokeLinejoin="round"
+                  strokeDasharray="3 5"
+                  style={{ filter: "drop-shadow(0 0 6px rgba(155, 28, 28, 0.35))" }}
+                  animate={prefersReducedMotion ? undefined : { strokeOpacity: [0.95, 0.45, 0.95] }}
+                  transition={prefersReducedMotion ? undefined : { duration: 1.8, repeat: Infinity, ease: "easeInOut" }}
+                />
+              );
+            })}
+          </g>
+        )}
+        {attackArrow && (
+          <AttackArrow
+            key={`arrow-${attackArrow.revision}-${attackArrow.from}-${attackArrow.to}-${attackArrow.kind}`}
+            from={attackArrow.from}
+            to={attackArrow.to}
+            accent={attackArrow.accent}
+            kind={attackArrow.kind}
+            captured={attackArrow.captured}
+            reducedMotion={prefersReducedMotion === true}
+          />
+        )}
+        {burstAnchors.length > 0 && (
+          <g className="pointer-events-none" aria-hidden>
+            {burstAnchors.map(({ playerIndex, x, y, emote }) => (
+              <MapEmoteBurst
+                key={`burst-${playerIndex}-${emote.key}`}
+                x={x}
+                y={y}
+                emoteId={emote.emoteId}
+                playerIndex={playerIndex}
+                reducedMotion={prefersReducedMotion === true}
+              />
+            ))}
+          </g>
+        )}
         {orderedTerritories.map((t) => {
           const [cx, cy] = centroid(t.pathData);
           const activate = (e: React.MouseEvent) => {
@@ -750,4 +906,207 @@ function centroid(path: string): [number, number] {
     n += 1;
   }
   return n ? [sx / n, sy / n] : [600, 360];
+}
+
+/** Quadratic arc from a→b with a constant curvature offset perpendicular to the chord. */
+function arcPath(ax: number, ay: number, bx: number, by: number, curvature = 0.22): string {
+  const mx = (ax + bx) / 2;
+  const my = (ay + by) / 2;
+  const dx = bx - ax;
+  const dy = by - ay;
+  const nx = -dy;
+  const ny = dx;
+  const len = Math.hypot(nx, ny) || 1;
+  const cx = mx + (nx / len) * Math.hypot(dx, dy) * curvature;
+  const cy = my + (ny / len) * Math.hypot(dx, dy) * curvature;
+  return `M ${ax.toFixed(1)} ${ay.toFixed(1)} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${bx.toFixed(1)} ${by.toFixed(1)}`;
+}
+
+/**
+ * Animated parchment arrow drawn between two territories. Handles the Pacific
+ * wrap for the Alaska↔Kamchatka chord by drawing two short arcs to the map
+ * edges, mirroring how adjacency links render.
+ */
+function AttackArrow({
+  from,
+  to,
+  accent,
+  kind,
+  captured,
+  reducedMotion,
+}: {
+  from: string;
+  to: string;
+  accent: string;
+  kind: "combat" | "preview";
+  captured: boolean;
+  reducedMotion: boolean;
+}) {
+  const tFrom = TERRITORY_BY_ID[from];
+  const tTo = TERRITORY_BY_ID[to];
+  if (!tFrom || !tTo) return null;
+  const [fx, fy] = centroid(tFrom.pathData);
+  const [tx, ty] = centroid(tTo.pathData);
+  const isWrap =
+    PACIFIC_WRAP_TERRITORY_IDS.has(from) && PACIFIC_WRAP_TERRITORY_IDS.has(to);
+  const baseWidth = kind === "preview" ? 2.8 : 4;
+  const dur = reducedMotion ? 0.001 : 0.7;
+  const lifetime = reducedMotion ? 0.5 : kind === "preview" ? 1.5 : 1.6;
+
+  /** Two-arc path for the Pacific wrap; otherwise single arc. */
+  if (isWrap) {
+    const leftArc = arcPath(fx, fy, MAP_EDGE_PAD, fy, 0.15);
+    const rightArc = arcPath(VB.w - MAP_EDGE_PAD, ty, tx, ty, 0.15);
+    return (
+      <motion.g
+        className="pointer-events-none"
+        aria-hidden
+        initial={{ opacity: 0 }}
+        animate={{ opacity: [0, 1, 1, 0] }}
+        transition={{ duration: lifetime, ease: "easeOut", times: [0, 0.2, 0.7, 1] }}
+      >
+        <motion.path
+          d={leftArc}
+          stroke={accent}
+          strokeWidth={baseWidth}
+          fill="none"
+          strokeLinecap="round"
+          initial={reducedMotion ? undefined : { pathLength: 0 }}
+          animate={reducedMotion ? undefined : { pathLength: 1 }}
+          transition={reducedMotion ? undefined : { duration: dur, ease: "easeOut" }}
+          style={{ filter: "drop-shadow(0 0 6px rgba(155, 28, 28, 0.35))" }}
+        />
+        <motion.path
+          d={rightArc}
+          stroke={accent}
+          strokeWidth={baseWidth}
+          fill="none"
+          strokeLinecap="round"
+          initial={reducedMotion ? undefined : { pathLength: 0 }}
+          animate={reducedMotion ? undefined : { pathLength: 1 }}
+          transition={reducedMotion ? undefined : { duration: dur, ease: "easeOut", delay: dur * 0.45 }}
+          style={{ filter: "drop-shadow(0 0 6px rgba(155, 28, 28, 0.35))" }}
+        />
+        <ArrowHead x={tx} y={ty} angleDeg={0} color={accent} captured={captured} />
+      </motion.g>
+    );
+  }
+
+  const d = arcPath(fx, fy, tx, ty, 0.22);
+  /** Pre-compute the angle at the destination by sampling the arc near its end. */
+  const cx = (fx + tx) / 2 + (-(ty - fy) / Math.hypot(tx - fx, ty - fy) || 0) * Math.hypot(tx - fx, ty - fy) * 0.22;
+  const cy = (fy + ty) / 2 + ((tx - fx) / Math.hypot(tx - fx, ty - fy) || 0) * Math.hypot(tx - fx, ty - fy) * 0.22;
+  const angleDeg = (Math.atan2(ty - cy, tx - cx) * 180) / Math.PI;
+
+  return (
+    <motion.g
+      className="pointer-events-none"
+      aria-hidden
+      initial={{ opacity: 0 }}
+      animate={{ opacity: [0, 1, 1, 0] }}
+      transition={{ duration: lifetime, ease: "easeOut", times: [0, 0.18, 0.72, 1] }}
+    >
+      {/* Feathered ink halo */}
+      <motion.path
+        d={d}
+        stroke={accent}
+        strokeWidth={baseWidth + 4}
+        fill="none"
+        strokeLinecap="round"
+        opacity={0.15}
+        initial={reducedMotion ? undefined : { pathLength: 0 }}
+        animate={reducedMotion ? undefined : { pathLength: 1 }}
+        transition={reducedMotion ? undefined : { duration: dur, ease: "easeOut" }}
+      />
+      <motion.path
+        d={d}
+        stroke={accent}
+        strokeWidth={baseWidth}
+        fill="none"
+        strokeLinecap="round"
+        strokeDasharray={kind === "preview" ? "7 6" : undefined}
+        initial={reducedMotion ? undefined : { pathLength: 0 }}
+        animate={reducedMotion ? undefined : { pathLength: 1 }}
+        transition={reducedMotion ? undefined : { duration: dur, ease: "easeOut" }}
+        style={{ filter: "drop-shadow(0 0 6px rgba(155, 28, 28, 0.35))" }}
+      />
+      <ArrowHead x={tx} y={ty} angleDeg={angleDeg} color={accent} captured={captured} />
+    </motion.g>
+  );
+}
+
+function ArrowHead({
+  x,
+  y,
+  angleDeg,
+  color,
+  captured,
+}: {
+  x: number;
+  y: number;
+  angleDeg: number;
+  color: string;
+  captured: boolean;
+}) {
+  return (
+    <g transform={`translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${angleDeg.toFixed(1)})`}>
+      <path
+        d="M -10 -7 L 0 0 L -10 7 Z"
+        fill={color}
+        stroke={color}
+        strokeLinejoin="round"
+        strokeWidth={1.5}
+      />
+      {captured && (
+        <circle cx={-14} cy={0} r={3.2} fill="rgba(245, 232, 197, 0.95)" stroke={color} strokeWidth={1.5} />
+      )}
+    </g>
+  );
+}
+
+function MapEmoteBurst({
+  x,
+  y,
+  emoteId,
+  playerIndex,
+  reducedMotion,
+}: {
+  x: number;
+  y: number;
+  emoteId: ActiveEmote["emoteId"];
+  playerIndex: number;
+  reducedMotion: boolean;
+}) {
+  const def = EMOTE_BY_ID[emoteId];
+  if (!def) return null;
+  const ink =
+    PLAYER_INK_COLORS[((playerIndex % PLAYER_INK_COLORS.length) + PLAYER_INK_COLORS.length) % PLAYER_INK_COLORS.length] ??
+    "#1a1006";
+  return (
+    <motion.g
+      initial={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.6 }}
+      animate={
+        reducedMotion
+          ? { opacity: [0, 1, 1, 0] }
+          : { opacity: [0, 1, 1, 0], scale: [0.6, 1.1, 1, 0.95], y: [0, -8, -10, -14] }
+      }
+      transition={{ duration: reducedMotion ? 0.4 : 1.6, ease: "easeOut", times: [0, 0.2, 0.7, 1] }}
+      style={{ transformBox: "fill-box", transformOrigin: "center" }}
+    >
+      <g transform={`translate(${x.toFixed(1)} ${(y - 28).toFixed(1)})`}>
+        <circle
+          cx={0}
+          cy={0}
+          r={20}
+          fill="rgba(245, 232, 197, 0.95)"
+          stroke={ink}
+          strokeWidth={1.6}
+          filter="url(#conqr-territory-depth)"
+        />
+        <svg x={-14} y={-14} width={28} height={28} viewBox="0 0 64 64" style={{ color: ink }}>
+          {def.paths}
+        </svg>
+      </g>
+    </motion.g>
+  );
 }

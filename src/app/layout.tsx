@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Geist, Geist_Mono, IM_Fell_English_SC, EB_Garamond } from "next/font/google";
 import "./globals.css";
+import { FeelPrefToggle } from "@/components/feel-pref-toggle";
 import { ThemeFooterToggle } from "@/components/theme-toggle";
 import { ThemeBootstrap } from "@/components/theme-bootstrap";
 
@@ -68,7 +69,10 @@ export default function RootLayout({
             >
               Conqr
             </Link>
-            <ThemeFooterToggle />
+            <div className="flex items-center gap-2">
+              <FeelPrefToggle />
+              <ThemeFooterToggle />
+            </div>
           </div>
         </header>
         <div className="flex min-h-0 flex-1 flex-col">{children}</div>

@@ -1,10 +1,12 @@
 "use client";
 
-import { Crosshair, Flag, Gauge, SkipForward, Swords } from "lucide-react";
+import { Crosshair, Flag, Gauge, HelpCircle, SkipForward, Swords } from "lucide-react";
 import { CONTINENT_DISPLAY_NAME, type ContinentId } from "@/data/risk-board";
+import { EmoteButton } from "@/components/emote-button";
+import { LastActionRibbon } from "@/components/last-action-ribbon";
 import { ReinforcementSpinWheel } from "@/components/reinforcement-spin-wheel";
 import { SpinBonusCaptureHud } from "@/components/RiskBoardMap";
-import type { ClientToServerMessage, RoomSnapshot } from "@/types/game-room";
+import type { ClientToServerMessage, EmoteId, RoomSnapshot } from "@/types/game-room";
 
 type Props = {
   snapshot: RoomSnapshot;
@@ -28,6 +30,10 @@ type Props = {
   suppressFortifyControls?: boolean;
   /** Fullscreen mobile shows phase advance outside the collapsible dock. */
   suppressPhaseAdvanceControls?: boolean;
+  /** When provided, shows the emote button; consumer rate-limits server-side. */
+  onSendEmote?: (emoteId: EmoteId) => void;
+  /** When provided, shows a "?" button that re-opens the first-run tutorial overlay. */
+  onOpenTutorial?: () => void;
 };
 
 const phaseLabel: Record<string, string> = {
@@ -54,6 +60,8 @@ export function GameHUD({
   suppressCaptureControls = false,
   suppressFortifyControls = false,
   suppressPhaseAdvanceControls = false,
+  onSendEmote,
+  onOpenTutorial,
 }: Props) {
   const { phase, playing, setup, winnerIndex } = snapshot;
   const pc = playing?.pendingCapture;
@@ -88,11 +96,27 @@ export function GameHUD({
       }
     >
       {embedded && (
-        <SpinBonusCaptureHud snapshot={snapshot} myPlayerIndex={myPlayerIndex ?? null} />
+        <div className="flex items-center justify-between gap-2">
+          <SpinBonusCaptureHud snapshot={snapshot} myPlayerIndex={myPlayerIndex ?? null} />
+          <div className="flex shrink-0 items-center gap-1.5">
+            {onOpenTutorial && (
+              <button
+                type="button"
+                onClick={onOpenTutorial}
+                aria-label="Open field manual"
+                title="Field manual"
+                className="parchment-surface inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[color:var(--wax-gold)] shadow-sm transition hover:bg-[color:var(--parchment-deep)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--wax-gold)]"
+              >
+                <HelpCircle className="h-4 w-4" aria-hidden />
+              </button>
+            )}
+            {onSendEmote && <EmoteButton onSelect={onSendEmote} variant="compact" />}
+          </div>
+        </div>
       )}
 
       {!embedded && (
-        <div className="flex gap-3">
+        <div className="flex items-start gap-3">
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[color:var(--paper-stroke)] bg-[color:var(--wax-gold)]/15 text-[color:var(--wax-gold)]">
             <Gauge className="h-5 w-5" aria-hidden />
           </div>
@@ -119,8 +143,24 @@ export function GameHUD({
               </p>
             )}
           </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {onOpenTutorial && (
+              <button
+                type="button"
+                onClick={onOpenTutorial}
+                aria-label="Open field manual"
+                title="Field manual"
+                className="parchment-surface inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[color:var(--wax-gold)] shadow-sm transition hover:bg-[color:var(--parchment-deep)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--wax-gold)]"
+              >
+                <HelpCircle className="h-4 w-4" aria-hidden />
+              </button>
+            )}
+            {onSendEmote && <EmoteButton onSelect={onSendEmote} variant="compact" />}
+          </div>
         </div>
       )}
+
+      <LastActionRibbon snapshot={snapshot} myPlayerIndex={myPlayerIndex} compact={embedded} />
 
       {phase === "setupDeploy" && isMyTurn && setup?.reinforceDetail && typeof deployLeftSetup === "number" &&
         (embedded ? (
