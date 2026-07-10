@@ -144,7 +144,7 @@ export function FirstRunTutorial({ open, onClose }: Props) {
                 <p className="font-mono text-[10px] uppercase tracking-[0.32em] text-[color:var(--wax-red)]">
                   {step.kicker}
                 </p>
-                <h2 id="tutorial-title" className="display-serif mt-1 text-2xl font-semibold tracking-tight text-[color:var(--ink-strong)] md:text-xl">
+                <h2 id="tutorial-title" className="mt-1 text-2xl font-bold tracking-tight text-[color:var(--ink-strong)] md:text-xl">
                   {step.title}
                 </h2>
                 <p className="mt-3 text-base leading-relaxed text-[color:var(--ink-faint)] md:text-sm">

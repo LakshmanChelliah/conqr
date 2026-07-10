@@ -24,12 +24,12 @@ const CROSS_LINK_STROKE = {
 
 /** Cool, distinct continent tints for the Field Ops home preview. */
 const LOGO_HEX_FILL: Record<ContinentId, string> = {
-  north_america: "rgba(37, 99, 235, 0.32)",
-  south_america: "rgba(5, 150, 105, 0.32)",
-  europe: "rgba(124, 58, 237, 0.28)",
-  africa: "rgba(217, 119, 6, 0.34)",
-  asia: "rgba(225, 29, 72, 0.28)",
-  australia: "rgba(8, 145, 178, 0.32)",
+  north_america: "rgba(37, 99, 235, 0.48)",
+  south_america: "rgba(5, 150, 105, 0.48)",
+  europe: "rgba(124, 58, 237, 0.42)",
+  africa: "rgba(217, 119, 6, 0.5)",
+  asia: "rgba(225, 29, 72, 0.42)",
+  australia: "rgba(8, 145, 178, 0.48)",
 };
 
 function centroid(path: string): [number, number] {
