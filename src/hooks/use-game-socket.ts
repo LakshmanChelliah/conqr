@@ -94,6 +94,7 @@ export function useGameSocket({
   const [dossier, setDossier] = useState<SeatDossier | null>(null);
 
   const socketRef = useRef<PartySocket | null>(null);
+  const snapshotRef = useRef<RoomSnapshot | null>(null);
   const resumeSentRef = useRef(false);
   const actionHintTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lobbySettingsDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -172,11 +173,27 @@ export function useGameSocket({
     socket.send(JSON.stringify({ type: "tradeCards", cardIds }));
   }, []);
 
-  const sendAddBot = useCallback((difficulty: BotDifficulty) => {
-    const socket = socketRef.current;
-    if (!socket || socket.readyState !== WebSocket.OPEN) return;
-    socket.send(JSON.stringify({ type: "addBot", difficulty }));
-  }, []);
+  const sendAddBot = useCallback(
+    (difficulty: BotDifficulty) => {
+      const socket = socketRef.current;
+      if (!socket || socket.readyState !== WebSocket.OPEN) {
+        pushHint("Not connected — wait for Connected, then try again.");
+        return;
+      }
+      const beforeCount = snapshotRef.current?.players.length ?? 0;
+      socket.send(JSON.stringify({ type: "addBot", difficulty }));
+      // Production PartyKit silently drops unknown messages when the worker is
+      // behind the client. Surface that instead of a dead button.
+      window.setTimeout(() => {
+        const after = snapshotRef.current;
+        if (!after || after.phase !== "lobby") return;
+        if (after.players.length <= beforeCount) {
+          pushHint("Bot was not added. The realtime server may need a redeploy (npx partykit deploy).");
+        }
+      }, 2000);
+    },
+    [pushHint]
+  );
 
   const sendRemoveBot = useCallback((playerIndex: number) => {
     const socket = socketRef.current;
@@ -284,7 +301,9 @@ export function useGameSocket({
           return;
         }
         if (data?.type === "snapshot" && (data as { snapshot?: RoomSnapshot }).snapshot) {
-          setSnapshot((data as { snapshot: RoomSnapshot }).snapshot);
+          const next = (data as { snapshot: RoomSnapshot }).snapshot;
+          snapshotRef.current = next;
+          setSnapshot(next);
         }
       } catch {
         /* ignore malformed payloads */
