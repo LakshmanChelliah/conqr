@@ -30,35 +30,26 @@ async function waitForText(page, text, timeout = 15000) {
 }
 
 async function dismissTutorialIfOpen(page) {
-  const dismiss = page.getByRole("button", { name: /dismiss|got it|skip|close|done|continue/i });
-  const tutorial = page.getByText(/field manual|tutorial|how to play/i).first();
-  try {
-    if (await tutorial.isVisible({ timeout: 2000 })) {
-      // Try common dismiss patterns
-      const buttons = page.locator('button');
-      const count = await buttons.count();
-      for (let i = 0; i < count; i++) {
-        const t = (await buttons.nth(i).innerText().catch(() => "")).toLowerCase();
-        if (/got it|dismiss|skip|close|done|continue|next|finish/.test(t)) {
-          await buttons.nth(i).click();
-          await page.waitForTimeout(400);
-          // Keep clicking next until gone
-          if (/next|continue/.test(t)) {
-            for (let step = 0; step < 8; step++) {
-              const still = page.getByText(/field manual|how to play|setup claim|fortify/i).first();
-              if (!(await still.isVisible({ timeout: 500 }).catch(() => false))) break;
-              const nextBtn = page.getByRole("button", { name: /next|continue|got it|done|finish|dismiss/i }).first();
-              if (await nextBtn.isVisible().catch(() => false)) await nextBtn.click();
-              else break;
-              await page.waitForTimeout(300);
-            }
-          }
-          break;
-        }
-      }
+  for (let i = 0; i < 6; i++) {
+    const close = page.getByRole("button", { name: /close tutorial/i });
+    if (await close.isVisible().catch(() => false)) {
+      await close.click();
+      await page.waitForTimeout(300);
+      return;
     }
-  } catch {
-    /* no tutorial */
+    const skip = page.getByRole("button", { name: /^skip$/i });
+    if (await skip.isVisible().catch(() => false)) {
+      await skip.click();
+      await page.waitForTimeout(300);
+      return;
+    }
+    const take = page.getByRole("button", { name: /take the field|got it|done|finish/i });
+    if (await take.isVisible().catch(() => false)) {
+      await take.click();
+      await page.waitForTimeout(300);
+      return;
+    }
+    break;
   }
 }
 
@@ -75,7 +66,7 @@ async function getPhaseInfo(page) {
       url: location.href,
       bodySnippet: body.slice(0, 2000),
       hasReadyUp: /Ready Up/i.test(body),
-      hasBegin: /Begin operation/i.test(body),
+      hasBegin: /Begin operation|Start game/i.test(body),
       hasEndAttacks: /End attacks/i.test(body),
       hasEndTurn: /End turn/i.test(body),
       hasExecuteFortify: /Execute fortify/i.test(body),
@@ -115,6 +106,26 @@ async function runHomeChecks(page) {
   // Brand test: brand should be hero-level
   const brandSize = await page.locator("h1").first().evaluate((el) => getComputedStyle(el).fontSize);
   console.log("Home brand font-size:", brandSize);
+
+  // Field Ops: no feature pill clutter on home
+  const fairRolls = await page.getByText("Fair rolls").isVisible().catch(() => false);
+  if (fairRolls) find("H-04", "medium", "Home still shows feature pill clutter", "Fair rolls chip visible");
+
+  // Theme toggle present
+  const themeBtn = page.getByRole("button", { name: /Switch to dark mode|Switch to light mode|Dark|Light/i });
+  if (!(await themeBtn.first().isVisible().catch(() => false))) {
+    find("H-05", "high", "Light/dark theme toggle missing on home", "");
+  } else {
+    const before = await page.evaluate(() => document.documentElement.getAttribute("data-theme"));
+    await themeBtn.first().click();
+    await page.waitForTimeout(300);
+    const after = await page.evaluate(() => document.documentElement.getAttribute("data-theme"));
+    await shot(page, "01b-home-dark");
+    if (before === after) find("H-06", "high", "Theme toggle did not change data-theme", { before, after });
+    // restore light for rest of run
+    if (after === "dark") await themeBtn.first().click();
+  }
+
   return { start, qm };
 }
 
@@ -141,7 +152,7 @@ async function runLobbyManual(page) {
   if (await copyInvite.isVisible()) {
     await copyInvite.click();
     await page.waitForTimeout(500);
-    const copied = await page.getByText(/Copied to clipboard/i).isVisible().catch(() => false);
+    const copied = await page.getByText(/Copied( to clipboard)?/i).isVisible().catch(() => false);
     if (!copied) find("H-09", "medium", "Copy invite did not show confirmation", "");
   } else {
     find("H-09", "high", "Copy invite link button missing", "");
@@ -154,16 +165,16 @@ async function runLobbyManual(page) {
   }
 
   // Host settings panel
-  const settings = page.getByText(/Match settings|Game settings|Bonus|Cards|Missions/i).first();
+  const settings = page.getByText(/Match settings|Game settings|Bonus|Cards|Missions|Rules|House rules/i).first();
   if (!(await settings.isVisible({ timeout: 3000 }).catch(() => false))) {
     find("L-11", "medium", "Host settings panel not visible", "");
   }
 
   // Launch panel should be blocked with 1 player
-  const begin = page.getByRole("button", { name: /Begin operation/i });
+  const begin = page.getByRole("button", { name: /Begin operation|Start game/i });
   if (await begin.isVisible({ timeout: 2000 }).catch(() => false)) {
     const disabled = await begin.isDisabled();
-    if (!disabled) find("L-10", "high", "Begin operation enabled with single player", "");
+    if (!disabled) find("L-10", "high", "Start game enabled with single player", "");
   }
 
   // Bot panel
@@ -419,7 +430,7 @@ async function runTwoClientJoin(context) {
   }
 
   await shot(host, "16-host-two-ready");
-  const begin = host.getByRole("button", { name: /Begin operation/i });
+  const begin = host.getByRole("button", { name: /Begin operation|Start game/i });
   if (await begin.isVisible() && !(await begin.isDisabled())) {
     await begin.click();
     await host.waitForTimeout(2000);

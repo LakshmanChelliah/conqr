@@ -5,37 +5,37 @@ export type RoomHeader = { kicker: string; title: string; subtitle: string };
 export function roomHeaderCopy(phase: GamePhase | undefined): RoomHeader {
   if (!phase || phase === "lobby") {
     return {
-      kicker: "Staging area",
-      title: "Operations room",
+      kicker: "Lobby",
+      title: "Game room",
       subtitle:
-        "Set your seat when you join, then share the link from the session bar. The host starts when everyone is ready.",
+        "Set your name and color, share the invite link, then the host starts when everyone is ready.",
     };
   }
   if (phase === "ended") {
     return {
-      kicker: "After action",
-      title: "Debrief",
-      subtitle: "Review standings or have the host return everyone to the staging area.",
+      kicker: "Match over",
+      title: "Results",
+      subtitle: "Review standings or have the host return everyone to the lobby.",
     };
   }
   if (phase === "playing") {
     return {
-      kicker: "Live theater",
-      title: "Tactical operations",
+      kicker: "In progress",
+      title: "Match",
       subtitle:
-        "Reinforce, attack, and fortify on the map. Turn order is enforced: only the active commander may act.",
+        "Reinforce, attack, and fortify on the map. Only the active player can act.",
     };
   }
   if (phase === "setupDeploy") {
     return {
-      kicker: "Deployment",
-      title: "Placing Troops",
+      kicker: "Setup",
+      title: "Placing troops",
       subtitle: "",
     };
   }
   return {
-    kicker: "Deployment",
-    title: "Setup: place armies",
+    kicker: "Setup",
+    title: "Claim territories",
     subtitle: "",
   };
 }

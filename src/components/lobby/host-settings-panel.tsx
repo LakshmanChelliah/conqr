@@ -39,12 +39,12 @@ export function HostSettingsPanel({
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.3, delay: 0.12 }}
-      className="parchment-surface-strong relative overflow-hidden rounded-2xl lg:col-start-2 lg:row-start-2 lg:min-h-0 lg:self-start"
+      className="parchment-surface-strong relative overflow-hidden rounded-xl lg:col-start-2 lg:row-start-2 lg:min-h-0 lg:self-start"
     >
       <div
-        className="pointer-events-none absolute inset-0 opacity-[0.18]"
+        className="pointer-events-none absolute inset-0 opacity-[0.12]"
         style={{
-          backgroundImage: `radial-gradient(circle at 15% 30%, rgba(160, 116, 24, 0.18) 0px, transparent 35%), radial-gradient(circle at 85% 75%, rgba(110, 60, 22, 0.18) 0px, transparent 30%)`,
+          backgroundImage: `radial-gradient(circle at 15% 30%, rgba(232, 93, 4, 0.12) 0px, transparent 35%), radial-gradient(circle at 85% 75%, rgba(5, 150, 105, 0.08) 0px, transparent 30%)`,
         }}
         aria-hidden
       />
@@ -56,21 +56,21 @@ export function HostSettingsPanel({
       >
         <summary className="list-none cursor-pointer px-5 py-5 transition hover:bg-[color:var(--parchment-inset)]/40 md:px-6 md:py-6 [&::-webkit-details-marker]:hidden">
           <div className="mb-4 flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center rounded-md border border-[color:var(--paper-stroke)] bg-[color:var(--wax-gold)]/15 px-2 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-wider text-[color:var(--wax-gold)]">
+            <span className="inline-flex items-center rounded-md bg-[color:var(--ops-surface-muted)] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[color:var(--ink-faint)]">
               Rules
             </span>
             <span className="text-xs font-medium text-[color:var(--ink-faint)]">House rules</span>
           </div>
           <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
             <div className="flex min-w-0 gap-4">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-[color:var(--paper-stroke)] bg-[color:var(--wax-gold)]/15 shadow-[inset_0_1px_0_0_rgba(255,246,220,0.5)]">
-                <Settings2 className="h-6 w-6 text-[color:var(--wax-gold)]" aria-hidden />
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-[color:var(--paper-stroke)] bg-[color:var(--ops-surface-muted)]">
+                <Settings2 className="h-6 w-6 text-[color:var(--ink-faint)]" aria-hidden />
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <h2
                     id="match-settings-title"
-                    className="display-serif text-xl font-semibold tracking-tight text-[color:var(--ink-strong)] md:text-lg"
+                    className="text-xl font-bold tracking-tight text-[color:var(--ink-strong)] md:text-lg"
                   >
                     Match settings
                   </h2>
@@ -102,9 +102,9 @@ export function HostSettingsPanel({
             </div>
             <div className="flex shrink-0 flex-row items-center gap-3 sm:pt-0.5">
               {isHost ? (
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-[color:var(--wax-emerald)]/45 bg-[color:var(--wax-emerald)]/15 px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-[color:var(--wax-emerald)]">
+                <span className="inline-flex items-center gap-1.5 rounded-md border border-[color:var(--wax-emerald)]/40 bg-[color:var(--wax-emerald)]/12 px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-[color:var(--wax-emerald)]">
                   <span
-                    className="h-1.5 w-1.5 rounded-full bg-[color:var(--wax-emerald)] shadow-[0_0_8px_rgba(44,107,58,0.6)]"
+                    className="h-1.5 w-1.5 rounded-full bg-[color:var(--wax-emerald)]"
                     aria-hidden
                   />
                   You control

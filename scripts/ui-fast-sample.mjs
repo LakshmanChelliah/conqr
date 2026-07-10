@@ -70,7 +70,7 @@ async function main() {
   }
   await shot(page, "fast-lobby");
 
-  await page.getByRole("button", { name: /Begin operation/i }).click();
+  await page.getByRole("button", { name: /Begin operation|Start game/i }).click();
   await page.waitForTimeout(1500);
   await dismissTutorial(page);
   await shot(page, "fast-started");

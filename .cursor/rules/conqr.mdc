@@ -17,7 +17,7 @@ alwaysApply: true
 - **Shareable rooms:** Features must not break “copy URL → friend joins same room” (room id in URL, PartyKit connection, etc.).
 
 ## UI
-- Tactical command center: `bg-slate-950`, neon player accents, glass `backdrop-blur` panels, Framer Motion for map/troop feedback.
+- Field Ops: cool off-white / night `#12151A`, signal orange `#E85D04` for primary CTA and “your turn”, DM Sans, flat solid panels (no glass/neon). Light/dark via `data-theme`.
 - Mobile first: min ~44px tap targets; map supports pinch zoom + pan.
 
 ## When adding a feature

@@ -29,26 +29,26 @@ export function LobbyRoster({ snapshot, myConnectionId, status, onEditSeat, isHo
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center rounded-md border border-[color:var(--paper-stroke)] bg-[color:var(--wax-emerald)]/15 px-2 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-wider text-[color:var(--wax-emerald)]">
+          <span className="inline-flex items-center rounded-md bg-[color:var(--wax-emerald)]/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[color:var(--wax-emerald)]">
             Squad
           </span>
-          <span className="text-xs font-medium text-[color:var(--ink-faint)]">Who&apos;s here</span>
+          <span className="text-sm text-[color:var(--ink-faint)]">Who&apos;s here</span>
         </div>
         {status === "connecting" && (
-          <span className="inline-flex items-center gap-2 rounded-full border border-[color:var(--paper-stroke)] bg-[color:var(--parchment-inset)]/80 px-2.5 py-1 text-[11px] text-[color:var(--ink-faint)]">
+          <span className="inline-flex items-center gap-2 rounded-lg border border-[color:var(--paper-stroke)] bg-[color:var(--ops-surface-muted)] px-2.5 py-1 text-[11px] text-[color:var(--ink-faint)]">
             <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
             Syncing…
           </span>
         )}
       </div>
       <div className="mt-4 flex items-center gap-3">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[color:var(--paper-stroke)] bg-[color:var(--parchment-inset)]/80 text-[color:var(--wax-emerald)]">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[color:var(--paper-stroke)] bg-[color:var(--ops-surface-muted)] text-[color:var(--wax-emerald)]">
           <Shield className="h-5 w-5" aria-hidden />
         </div>
         <div className="min-w-0 flex-1">
           <h2
             id="lobby-roster-heading"
-            className="display-serif text-lg font-semibold tracking-tight text-[color:var(--ink-strong)]"
+            className="text-lg font-bold tracking-tight text-[color:var(--ink-strong)]"
           >
             Squad roster
           </h2>
@@ -81,18 +81,17 @@ export function LobbyRoster({ snapshot, myConnectionId, status, onEditSeat, isHo
                 className={`flex min-h-[56px] items-center gap-3 rounded-xl border px-3 py-2.5 transition hover:border-[color:var(--ink-faint)] sm:gap-4 sm:px-4 ${accent}`}
               >
                 <div
-                  className="display-serif flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 font-mono text-sm font-bold text-[color:var(--parchment-bg)] shadow-inner"
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 text-sm font-bold text-white"
                   style={{
                     backgroundColor: swatch.replace(/0\.\d+/, "0.92"),
-                    borderColor: "rgba(40, 22, 10, 0.55)",
-                    boxShadow: "inset 0 1px 0 rgba(255, 246, 220, 0.25), 0 1px 4px rgba(40, 22, 10, 0.35)",
+                    borderColor: "rgba(18, 21, 26, 0.2)",
                   }}
                 >
                   {initials(badge === "?" ? "?" : badge)}
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-medium text-[color:var(--ink-strong)]">{label}</p>
-                  <p className="mt-0.5 font-mono text-[10px] tracking-wide text-[color:var(--ink-faint)]">
+                  <p className="mt-0.5 text-[11px] text-[color:var(--ink-faint)]">
                     {isBotRow
                       ? `Bot · ${p.botDifficulty ?? "recruit"}`
                       : isYou
