@@ -270,21 +270,22 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
 
   // Derived seat info.
   const mySeat = useMemo(() => {
-    if (!snapshot) return undefined;
+    if (!snapshot || spectatorMode) return undefined;
     return resolveMySeat(snapshot.players, snapshot.phase, myConnectionId, resumeMeta?.playerIndex ?? null);
-  }, [snapshot, myConnectionId, resumeMeta?.playerIndex]);
+  }, [snapshot, myConnectionId, resumeMeta?.playerIndex, spectatorMode]);
 
   useGameFeel({ snapshot, emoteEvents, myPlayerIndex: mySeat?.playerIndex ?? null });
 
   /** Auto-open the tutorial the first time we land on an active match (post-lobby). */
   useEffect(() => {
     if (!snapshot) return;
+    if (spectatorMode) return;
     if (snapshot.phase === "lobby" || snapshot.phase === "ended") return;
     if (mySeat?.status !== "active") return;
     if (readTutorialDismissed()) return;
     /* eslint-disable-next-line react-hooks/set-state-in-effect -- one-shot first-run nudge */
     setTutorialOpen(true);
-  }, [snapshot, mySeat?.status]);
+  }, [snapshot, mySeat?.status, spectatorMode]);
 
   const closeTutorial = useCallback(() => {
     setTutorialOpen(false);
@@ -461,7 +462,7 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
             <GameBattleView
               snapshot={snapshot}
               myConnectionId={myConnectionId}
-              pendingResumePlayerIndex={resumeMeta?.playerIndex ?? null}
+              pendingResumePlayerIndex={spectatorMode ? null : (resumeMeta?.playerIndex ?? null)}
               socketRef={socketRef}
               suppressDiceOverlay={snapshot.phase === "ended" && gameOverRevealAllowed}
               emoteEvents={emoteEvents}

@@ -29,6 +29,7 @@ import {
   type RoomSnapshot,
   type ServerToClientMessage,
 } from "../src/types/game-room";
+import { lobbyRowToPlayerPublic } from "./lobby-public";
 
 const MAX_NAME_LENGTH = 24;
 /** Hard cap on how many seats (humans + bots) the room accepts. */
@@ -309,15 +310,7 @@ export default class Server implements Party.Server {
   private snapshot(): RoomSnapshot {
     if (!this.gameSession) {
       const rows = this.sortedLobby();
-      const players: PlayerPublic[] = rows.map((r, i) => ({
-        connectionId: r.connectionId,
-        playerIndex: i,
-        colorIndex: r.profileApplied ? r.colorIndex : i % 6,
-        displayName: r.displayName.length > 0 ? r.displayName : "Recruit",
-        connectedAt: r.connectedAt,
-        status: "active",
-        profileApplied: r.profileApplied,
-      }));
+      const players: PlayerPublic[] = rows.map((r, i) => lobbyRowToPlayerPublic(r, i));
       return {
         roomId: this.room.id,
         revision: this.revision,
