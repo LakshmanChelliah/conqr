@@ -335,13 +335,13 @@ export function MobileBattleDock({
                   <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[color:var(--wax-emerald)]">
                     {guidance.stateLabel}
                   </p>
-                  <p className="display-serif mt-0.5 truncate text-base font-bold tracking-tight text-[color:var(--wax-emerald)]">
+                  <p className="mt-0.5 truncate text-base font-bold tracking-tight text-[color:var(--wax-red)]">
                     {guidance.title}
                   </p>
                 </>
               ) : (
                 <>
-                  <p className="display-serif truncate text-sm font-semibold text-[color:var(--ink-strong)]">
+                  <p className="truncate text-sm font-semibold text-[color:var(--ink-strong)]">
                     {guidance.title}
                   </p>
                   {turn && (

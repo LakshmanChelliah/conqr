@@ -37,7 +37,7 @@ export function BotPanel({ playerCount, isConnectionOpen, onAddBot }: Props) {
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.3, delay: 0.14 }}
       aria-labelledby="bot-panel-heading"
-      className="parchment-surface relative overflow-hidden rounded-2xl p-5 md:p-6 lg:col-start-1 lg:row-start-3 lg:min-h-0 lg:self-start"
+      className="parchment-surface relative overflow-hidden rounded-xl p-5 md:p-6 lg:col-start-1 lg:row-start-3 lg:min-h-0 lg:self-start"
     >
       <div className="flex items-start gap-3">
         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[color:var(--paper-stroke)] bg-[color:var(--wax-emerald)]/15 text-[color:var(--wax-emerald)]">
@@ -46,7 +46,7 @@ export function BotPanel({ playerCount, isConnectionOpen, onAddBot }: Props) {
         <div className="min-w-0 flex-1">
           <h2
             id="bot-panel-heading"
-            className="display-serif text-lg font-semibold tracking-tight text-[color:var(--ink-strong)]"
+            className="text-lg font-bold tracking-tight text-[color:var(--ink-strong)]"
           >
             Fill seats with bots
           </h2>

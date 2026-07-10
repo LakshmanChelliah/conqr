@@ -69,25 +69,24 @@ export function LobbySetupModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="lobby-setup-title"
-        className="parchment-surface-strong w-full max-w-md rounded-2xl p-6 sm:rounded-2xl sm:p-7"
+        className="parchment-surface-strong w-full max-w-md rounded-xl p-6 sm:p-7"
       >
         <div className="flex items-start gap-3">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[color:var(--wax-red)]/45 bg-[color:var(--wax-red)]/12 text-[color:var(--wax-red)]">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-[color:var(--wax-red)]/40 bg-[color:var(--wax-red)]/12 text-[color:var(--wax-red)]">
             <User className="h-5 w-5" aria-hidden />
           </div>
           <div className="min-w-0 flex-1">
-            <p id="lobby-setup-title" className="display-serif text-xl font-semibold tracking-tight text-[color:var(--ink-strong)]">
+            <p id="lobby-setup-title" className="text-xl font-bold tracking-tight text-[color:var(--ink-strong)]">
               Set up your seat
             </p>
             <p className="mt-1 text-sm leading-relaxed text-[color:var(--ink-faint)]">
-              Choose a callsign and tactical color, then tap Ready Up. The invite link panel is right behind this dialog
-              — skip to grab it and come back from your roster row.
+              Choose a name and color, then tap Ready Up. You can skip and come back from your roster row.
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="ml-1 rounded-md px-2 py-1 text-xs font-medium text-[color:var(--ink-faint)] transition hover:bg-[color:var(--parchment-inset)]/60 hover:text-[color:var(--ink-strong)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--wax-gold)]"
+            className="ml-1 rounded-md px-2 py-1 text-xs font-medium text-[color:var(--ink-faint)] transition hover:bg-[color:var(--ops-surface-muted)] hover:text-[color:var(--ink-strong)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--wax-red)]"
             aria-label="Dismiss seat setup"
           >
             Skip

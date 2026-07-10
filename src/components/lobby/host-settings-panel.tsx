@@ -39,7 +39,7 @@ export function HostSettingsPanel({
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.3, delay: 0.12 }}
-      className="parchment-surface-strong relative overflow-hidden rounded-2xl lg:col-start-2 lg:row-start-2 lg:min-h-0 lg:self-start"
+      className="parchment-surface-strong relative overflow-hidden rounded-xl lg:col-start-2 lg:row-start-2 lg:min-h-0 lg:self-start"
     >
       <div
         className="pointer-events-none absolute inset-0 opacity-[0.18]"
@@ -56,7 +56,7 @@ export function HostSettingsPanel({
       >
         <summary className="list-none cursor-pointer px-5 py-5 transition hover:bg-[color:var(--parchment-inset)]/40 md:px-6 md:py-6 [&::-webkit-details-marker]:hidden">
           <div className="mb-4 flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center rounded-md border border-[color:var(--paper-stroke)] bg-[color:var(--wax-gold)]/15 px-2 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-wider text-[color:var(--wax-gold)]">
+            <span className="inline-flex items-center rounded-md bg-[color:var(--ops-surface-muted)] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[color:var(--ink-faint)]">
               Rules
             </span>
             <span className="text-xs font-medium text-[color:var(--ink-faint)]">House rules</span>
@@ -70,7 +70,7 @@ export function HostSettingsPanel({
                 <div className="flex flex-wrap items-center gap-2">
                   <h2
                     id="match-settings-title"
-                    className="display-serif text-xl font-semibold tracking-tight text-[color:var(--ink-strong)] md:text-lg"
+                    className="text-xl font-bold tracking-tight text-[color:var(--ink-strong)] md:text-lg"
                   >
                     Match settings
                   </h2>

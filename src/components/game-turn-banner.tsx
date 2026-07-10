@@ -33,9 +33,9 @@ export function GameTurnBanner({ snapshot, myPlayerIndex }: Props) {
 
   return (
     <div
-      className={`parchment-surface rounded-2xl px-4 py-4 md:px-5 md:py-5 ${
+      className={`parchment-surface rounded-xl px-4 py-3.5 md:px-5 md:py-4 ${
         isMyTurn
-          ? "ring-2 ring-[color:var(--wax-emerald)]/55 ring-offset-2 ring-offset-[color:var(--parchment-bg)]"
+          ? "ring-2 ring-[color:var(--wax-red)]/50 ring-offset-2 ring-offset-[color:var(--parchment-bg)]"
           : ""
       }`}
       role="status"
@@ -43,20 +43,20 @@ export function GameTurnBanner({ snapshot, myPlayerIndex }: Props) {
     >
       <div className="flex items-start gap-3">
         <div
-          className={`mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${
+          className={`mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border ${
             isMyTurn
-              ? "border-[color:var(--wax-emerald)]/55 bg-[color:var(--wax-emerald)]/15 text-[color:var(--wax-emerald)]"
-              : "border-[color:var(--wax-gold)]/55 bg-[color:var(--wax-gold)]/15 text-[color:var(--wax-gold)]"
+              ? "border-[color:var(--wax-red)]/45 bg-[color:var(--wax-red)]/12 text-[color:var(--wax-red)]"
+              : "border-[color:var(--paper-stroke)] bg-[color:var(--ops-surface-muted)] text-[color:var(--ink-faint)]"
           }`}
           aria-hidden
         >
           {isMyTurn ? <Crosshair className="h-5 w-5" /> : <Clock3 className="h-5 w-5" />}
         </div>
         <div className="min-w-0 flex-1">
-          <p className="font-mono text-[10px] uppercase tracking-[0.22em] text-[color:var(--ink-faint)] md:text-[10px]">
-            {myPlayerIndex === null ? "Observer" : isMyTurn ? "Action required" : "Waiting"}
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--ink-faint)]">
+            {myPlayerIndex === null ? "Observer" : isMyTurn ? "Your move" : "Waiting"}
           </p>
-          <p className="display-serif mt-1 text-xl font-bold tracking-tight text-[color:var(--ink-strong)] md:text-2xl">
+          <p className="mt-0.5 text-xl font-bold tracking-tight text-[color:var(--ink-strong)] md:text-2xl">
             {isMyTurn ? "Your turn" : `${activeLabel}'s turn`}
           </p>
           {phase === "setupClaim" && typeof deployLeftSetup === "number" && (

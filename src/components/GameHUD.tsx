@@ -80,7 +80,7 @@ export function GameHUD({
     typeof activeIdx === "number" &&
     activeIdx === myPlayerIndex;
   const highlight = isMyTurn
-    ? "text-[color:var(--wax-emerald)]"
+    ? "text-[color:var(--wax-red)]"
     : "text-[color:var(--ink-faint)]";
   const deployLeftSetup =
     (phase === "setupClaim" || phase === "setupDeploy") && setup && typeof activeIdx === "number"
@@ -92,7 +92,7 @@ export function GameHUD({
       className={
         embedded
           ? "flex flex-col gap-3"
-          : "parchment-surface flex flex-col gap-4 rounded-2xl p-4 max-md:p-5"
+          : "parchment-surface flex flex-col gap-4 rounded-xl p-4 max-md:p-5"
       }
     >
       {embedded && (

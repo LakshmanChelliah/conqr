@@ -410,27 +410,27 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
       <header
         className={
           isLobby
-            ? "parchment-surface rounded-2xl px-4 pb-8 pt-1 md:px-6 md:pb-8 md:pt-1"
-            : "parchment-surface-strong rounded-2xl px-4 py-6 md:px-6 md:py-8"
+            ? "parchment-surface rounded-xl px-4 pb-6 pt-1 md:px-6 md:pb-7 md:pt-1"
+            : "parchment-surface-strong rounded-xl px-4 py-5 md:px-6 md:py-6"
         }
       >
         <Link
           href="/"
-          className="inline-flex min-h-11 items-center gap-2 rounded-lg px-1 text-sm font-medium text-[color:var(--wax-red)] transition hover:text-[color:var(--wax-red-bright)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--wax-gold)] md:min-h-10 md:text-sm"
+          className="inline-flex min-h-11 items-center gap-2 rounded-lg px-1 text-sm font-medium text-[color:var(--wax-red)] transition hover:text-[color:var(--wax-red-bright)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--wax-red)] md:min-h-10"
         >
           <span aria-hidden className="text-lg leading-none text-[color:var(--wax-red)]/80">
             ←
           </span>
-          Cartographer&apos;s table
+          Back to home
         </Link>
-        <p className="mt-5 font-mono text-[10px] uppercase tracking-[0.35em] text-[color:var(--ink-faint)] md:mt-6">
+        <p className="mt-4 text-xs font-semibold uppercase tracking-wide text-[color:var(--ink-faint)] md:mt-5">
           {header.kicker}
         </p>
-        <h1 className="display-serif ink-shadow mt-2 text-3xl font-semibold tracking-tight text-[color:var(--ink-strong)] md:text-4xl">
+        <h1 className="mt-1.5 text-3xl font-bold tracking-tight text-[color:var(--ink-strong)] md:text-4xl">
           {header.title}
         </h1>
         {header.subtitle ? (
-          <p className="mt-3 max-w-xl text-pretty text-base leading-relaxed text-[color:var(--ink-faint)] md:text-sm">
+          <p className="mt-2 max-w-xl text-pretty text-base leading-relaxed text-[color:var(--ink-faint)] md:text-sm">
             {header.subtitle}
           </p>
         ) : null}
