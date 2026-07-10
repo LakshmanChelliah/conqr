@@ -87,7 +87,9 @@ export function useGameSocket({
   const [status, setStatus] = useState<ConnectionStatus>("connecting");
   const [error, setError] = useState<string | null>(null);
   const [actionHint, setActionHint] = useState<string | null>(null);
-  const [resumeMeta, setResumeMeta] = useState<ResumeMeta | null>(() => readResumeMeta(roomId));
+  const [resumeMeta, setResumeMeta] = useState<ResumeMeta | null>(() =>
+    spectator ? null : readResumeMeta(roomId)
+  );
   const [emoteEvents, setEmoteEvents] = useState<EmoteEvent[]>([]);
   const [dossier, setDossier] = useState<SeatDossier | null>(null);
 
@@ -224,6 +226,9 @@ export function useGameSocket({
       try {
         const data = JSON.parse(String(ev.data)) as ServerToClientMessage | Record<string, unknown>;
         if (data?.type === "seatSecret") {
+          // Spectators never own a seat — ignore any accidental seatSecret and
+          // do not hydrate identity from a prior tab's resume token.
+          if (spectator) return;
           const token = (data as { resumeToken?: unknown }).resumeToken;
           const playerIndex = (data as { playerIndex?: unknown }).playerIndex;
           if (
