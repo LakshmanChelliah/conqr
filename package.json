@@ -10,7 +10,8 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "deploy:party": "partykit deploy"
   },
   "dependencies": {
     "framer-motion": "^12.38.0",

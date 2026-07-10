@@ -46,4 +46,13 @@ npm start
 
 ## Deploy
 
-Deploying on [Vercel](https://vercel.com) works well for the Next.js frontend. See the [Next.js deployment guide](https://nextjs.org/docs/app/building-your-application/deploying) for details. Configure PartyKit hosting separately for realtime features.
+Deploying on [Vercel](https://vercel.com) works well for the Next.js frontend. See the [Next.js deployment guide](https://nextjs.org/docs/app/building-your-application/deploying) for details.
+
+**Realtime (required for bots / lobby):** after PartyKit server changes, redeploy the worker separately:
+
+```bash
+npx partykit login
+npm run deploy:party
+```
+
+The production host is `conqr-party.lakshmanchelliah.partykit.dev` (set as `NEXT_PUBLIC_PARTYKIT_HOST` in Vercel).
