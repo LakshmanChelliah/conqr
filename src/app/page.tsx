@@ -1,3 +1,8 @@
+/**
+ * Marketing / entry home: brand-forward first viewport with Start a game and
+ * Quickmatch CTAs. Room ids are created client-side (`crypto.randomUUID`) and
+ * routed to `/game/[roomId]` — shareable by URL alone.
+ */
 import { CreateRoomButton } from "@/components/create-room-button";
 import { HomeBoardMapLogo } from "@/components/home-board-map-logo";
 

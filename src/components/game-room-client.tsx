@@ -1,5 +1,13 @@
 "use client";
 
+/**
+ * Room shell: wires PartySocket state into lobby vs battle UI.
+ *
+ * Owns callsign/color drafts, tutorial / game-over / eliminated overlays,
+ * quickmatch (`?quickmatch=bots`) and spectator (`?spectator=1`) modes, and
+ * copy-invite UX. Game rules and snapshots remain server-authoritative —
+ * this component only orchestrates presentation and outbound intents.
+ */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";

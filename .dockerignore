@@ -1,0 +1,29 @@
+# Dependencies & build output
+node_modules
+.next
+out
+build
+coverage
+*.tsbuildinfo
+
+# Local / agent tooling (not needed in a production image)
+.cursor
+.partykit
+.vercel
+.git
+.env
+.env*.local
+
+# Pipeline-only UI scripts & their artifact dumps
+scripts
+/opt
+
+# Tests are run in CI, not baked into runtime images
+tests
+vitest.config.ts
+
+# Docs & editor noise
+*.md
+!README.md
+.DS_Store
+npm-debug.log*

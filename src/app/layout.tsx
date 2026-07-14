@@ -1,3 +1,7 @@
+/**
+ * App bootstrap: fonts, SEO metadata (conqr.net), Field Ops chrome
+ * (header / footer), and theme + feel-pref toggles shared by every route.
+ */
 import type { Metadata } from "next";
 import Link from "next/link";
 import { DM_Sans, Geist_Mono } from "next/font/google";

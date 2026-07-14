@@ -1,3 +1,11 @@
+/**
+ * Shared wire protocol between the Next.js client and PartyKit server.
+ *
+ * Single source of truth for phases, lobby settings, RoomSnapshot shape,
+ * ClientToServerMessage / ServerToClientMessage unions, cards, missions, and
+ * match stats. Both sides import from here so the socket contract cannot drift
+ * silently. Domain rules live in `party/risk-engine.ts`; this file is types only.
+ */
 export type GamePhase = "lobby" | "setupClaim" | "setupDeploy" | "playing" | "ended";
 
 export type PlayerStatus = "active" | "disconnected" | "forfeited" | "eliminated";

@@ -3,6 +3,7 @@
 ## Project rules
 - Primary AI context: [`.cursor/rules/conqr.mdc`](.cursor/rules/conqr.mdc) (always applied).
 - When editing `party/`: [`.cursor/rules/partykit-server.mdc`](.cursor/rules/partykit-server.mdc).
+- Human-facing architecture: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ## Run locally
 - **Node 20+**. Install: `npm install`
@@ -13,6 +14,7 @@
 - PartyKit entry and server logic: `party/`, `partykit.json`
 - Realtime client wiring: e.g. `src/components/game-room-client.tsx` and partysocket usage
 - Map/UI: `src/components/` (SVG map, battle UI)
+- Unit tests: `tests/` · UI smoke scripts: `scripts/`
 
 ## Next.js
 APIs and conventions may differ from older versions. For uncertain Next behavior, use the copy under `node_modules/next/dist/docs/` in this repo.

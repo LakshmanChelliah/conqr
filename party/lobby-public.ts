@@ -1,3 +1,10 @@
+/**
+ * Lobby-row → public seat DTO for RoomSnapshot broadcasts.
+ *
+ * Keeps `isBot` / `botDifficulty` on the wire so clients can badge bots,
+ * filter quickmatch humans, and offer remove-bot without peeking at private
+ * lobby state.
+ */
 import type { LobbyRow } from "./risk-engine";
 import type { PlayerPublic } from "../src/types/game-room";
 

@@ -1,5 +1,17 @@
 "use client";
 
+/**
+ * Client networking spine for a single game room.
+ *
+ * Owns PartySocket connect/reconnect, connection id, RoomSnapshot, resume
+ * token persistence, action-rejected toasts, emote ring buffer, and typed
+ * send helpers (lobby profile, start, settings, cards, bots, emotes).
+ *
+ * Invariant: this hook never applies game rules — it only transports
+ * ClientToServerMessage intents and mirrors ServerToClientMessage state.
+ * When `spectator` is true, the socket includes `?spectator=1` so the server
+ * skips lobby seat creation.
+ */
 import { useCallback, useEffect, useRef, useState } from "react";
 import PartySocket from "partysocket";
 import {
