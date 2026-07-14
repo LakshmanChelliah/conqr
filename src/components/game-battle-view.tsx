@@ -1,5 +1,13 @@
 "use client";
 
+/**
+ * In-match battle presentation: map + HUD + mobile docks + combat dice.
+ *
+ * Translates RoomSnapshot into selectable territories, attack/fortify flows,
+ * and troop dialogs, then sends ClientToServerMessage intents over the shared
+ * socket. Optimistic UI is limited to selection state; troop counts and dice
+ * outcomes always come from the next server snapshot.
+ */
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import type PartySocket from "partysocket";

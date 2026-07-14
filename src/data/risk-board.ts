@@ -1,4 +1,10 @@
-/** Classic-style 42-territory graph (common Risk board topology). */
+/**
+ * Classic-style 42-territory board graph used by both the SVG map and the
+ * PartyKit engine: continents, adjacency, SVG path data, and bonus tables.
+ *
+ * Treat this as immutable game data. Engine and UI must agree on territory
+ * ids; changing adjacency or ids requires coordinated server + client updates.
+ */
 
 export type ContinentId =
   | "north_america"

@@ -1,5 +1,15 @@
 /**
- * Pure Risk rules + state transitions. PartyKit `index.ts` owns revision + I/O.
+ * Pure Risk rules + state transitions (no sockets, no timers).
+ *
+ * PartyKit `index.ts` owns revision counters, I/O, and broadcasting; this
+ * module owns the GameSession state machine: lobby → setupClaim/setupDeploy →
+ * playing (reinforce / attack / fortify) → ended.
+ *
+ * Invariants:
+ *   - Every mutator checks the sender is the active competing seat.
+ *   - Combat dice and other stochastic outcomes use the caller-supplied RNG
+ *     (or session match seed) — never Math.random.
+ *   - Public snapshots omit private hands/missions; those go through dossiers.
  */
 import { TERRITORY_BY_ID, TERRITORY_IDS } from "../src/data/risk-board";
 import {

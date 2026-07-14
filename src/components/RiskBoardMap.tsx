@@ -1,5 +1,14 @@
 "use client";
 
+/**
+ * Interactive SVG conquest map (react-simple-maps / raw SVG paths).
+ *
+ * Renders territories, continent underlays, army counts, selection / threat
+ * highlights, adjacency arcs (including Alaska–Kamchatka wrap), and emote
+ * bubbles. Supports pinch-zoom + pan on mobile. Does not own game rules —
+ * parent passes snapshot + click handlers; acceptable targets are computed
+ * upstream to match server validation.
+ */
 import { motion, useReducedMotion } from "framer-motion";
 import { Info } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";

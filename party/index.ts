@@ -1,3 +1,17 @@
+/**
+ * PartyKit room entrypoint — authoritative multiplayer orchestration.
+ *
+ * Flow:
+ *   1. Connections join a room id (from the URL). Humans take lobby seats;
+ *      `?spectator=1` watches without seating.
+ *   2. Host configures lobby settings / bots; `startGame` builds a GameSession.
+ *   3. Every client intent is parsed, validated, and applied via risk-engine
+ *      reducers; the room then broadcasts a RoomSnapshot (plus private dossiers).
+ *   4. Bots tick on a jittered timer; dice / shuffle / missions use server RNG.
+ *
+ * Invariants: only the active seat may take turn actions; randomness never
+ * runs on the client; reconnect grace + resume tokens reclaim seats.
+ */
 import type * as Party from "partykit/server";
 import { createEmoteRateLimiter, type EmoteRateLimiter } from "./emote-rate-limiter";
 import { runBotTurnTick } from "./bot-policy";

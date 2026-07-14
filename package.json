@@ -2,6 +2,25 @@
   "name": "conqr",
   "version": "0.1.0",
   "private": true,
+  "description": "Real-time multiplayer world-conquest strategy game — share a link, claim territories, fight on an authoritative PartyKit board.",
+  "author": "Lakshman Chelliah <lakshman.chelliah@gmail.com>",
+  "license": "MIT",
+  "keywords": [
+    "multiplayer",
+    "strategy-game",
+    "risk",
+    "nextjs",
+    "partykit",
+    "realtime",
+    "react",
+    "typescript",
+    "svg-map"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/LakshmanChelliah/conqr.git"
+  },
+  "homepage": "https://conqr.net",
   "scripts": {
     "dev": "concurrently -n next,party -c cyan,magenta \"next dev\" \"partykit dev\"",
     "dev:next": "next dev",
