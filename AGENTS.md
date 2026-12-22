@@ -6,12 +6,12 @@
 - Human-facing architecture: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ## Run locally
-- **Node 20+**. Install: `npm install`
-- **Full dev** (Next + PartyKit): `npm run dev` — app at [http://localhost:3000](http://localhost:3000)
+- **Node 22.19+**. Install: `npm install`
+- **Full dev** (Next + game server): `npm run dev` — app at [http://localhost:3000](http://localhost:3000)
 - **Split terminals:** `npm run dev:next` and `npm run dev:party`
 
 ## Layout hints
-- PartyKit entry and server logic: `party/`, `partykit.json`
+- Game server (PartyServer on Cloudflare Workers): `party/`, `wrangler.jsonc`
 - Realtime client wiring: e.g. `src/components/game-room-client.tsx` and partysocket usage
 - Map/UI: `src/components/` (SVG map, battle UI)
 - Unit tests: `tests/` · UI smoke scripts: `scripts/`

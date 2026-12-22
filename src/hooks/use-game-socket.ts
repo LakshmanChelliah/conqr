@@ -231,7 +231,7 @@ export function useGameSocket({
     const onClose = () => setStatus("closed");
     const onError = () => {
       setStatus("error");
-      setError("Connection lost. Check PartyKit is running.");
+      setError("Connection lost. Trying to reconnect to the game server.");
     };
 
     const onMessage = (ev: MessageEvent) => {

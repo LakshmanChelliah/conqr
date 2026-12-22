@@ -8,7 +8,7 @@ coverage
 
 # Local / agent tooling (not needed in a production image)
 .cursor
-.partykit
+.wrangler
 .vercel
 .git
 .env

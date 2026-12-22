@@ -1,11 +1,11 @@
 # Architecture
 
-Conqr splits **presentation** (Next.js) from **authoritative multiplayer state** (PartyKit). Clients never roll dice or mutate troop counts locally; they send intents and render snapshots.
+Conqr splits **presentation** (Next.js) from **authoritative multiplayer state** (PartyServer on Cloudflare Workers, one Durable Object per room). Clients never roll dice or mutate troop counts locally; they send intents and render snapshots.
 
 ```mermaid
 flowchart LR
   Browser["Browser / Next.js UI"]
-  Party["PartyKit room<br/>party/index.ts"]
+  Party["Game room<br/>party/index.ts"]
   Engine["Risk engine<br/>party/risk-engine.ts"]
   Browser -->|"ClientToServerMessage"| Party
   Party -->|"validate + apply"| Engine
@@ -29,7 +29,7 @@ flowchart LR
 
 1. **Turn protection** — only the active seat’s connection may draft, attack, fortify, or trade (enforced in the engine; UI mirrors for UX).
 2. **Server-side randomness** — dice, deck shuffle, missions, and bot choices use `party/rng.ts` on the server.
-3. **Shareable rooms** — room id lives in the URL (`/game/[roomId]`); friends join the same PartyKit room.
+3. **Shareable rooms** — room id lives in the URL (`/game/[roomId]`); friends join the same game room.
 4. **Snapshots are public; dossiers are private** — hand/mission go only to the owning seat.
 
 See the root [README](../README.md) for quick start and engineering highlights.
