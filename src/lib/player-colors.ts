@@ -1,77 +1,46 @@
 /**
- * Six tactical seat colors. Two palettes are kept in parallel so the same
- * `colorIndex` resolves to a coherent tint in either theme:
- *  - `parchment`: sealing-wax / ink tones, verified for WCAG AA against the
- *    aged-paper background.
- *  - `command`: the original neon tactical fills used by the dark theme.
- *
- * Consumers read via the exported `*` arrays — those re-export the parchment
- * palette by default. Components that need to switch by theme call
- * `playerColorsForTheme(theme)`.
+ * Six painted wooden seat colours. `colorIndex` on a player resolves to one of
+ * these everywhere: board tiles, army stacks, meeples, dice, and badges. The
+ * board stays the same in light and dark mode, only the table around it changes.
  */
 
-export type AppTheme = "parchment" | "command";
-
-type Seat = {
-  /** SVG territory ownership tint (semi-transparent so adjacency lines show through). */
-  territory: string;
-  /** Opaque UI fills for swatches, badges, previews. */
-  swatch: string;
-  /** Ink-strong color for outlines / hatching on the parchment map. */
+export type SeatColor = {
+  /** Painted top face. */
+  face: string;
+  /** Shaded side, used for thickness under tiles, discs, and dice. */
+  edge: string;
+  /** Text and pips on top of `face`. */
   ink: string;
   label: string;
 };
 
-const PARCHMENT_SEATS: readonly Seat[] = [
-  // Sealing-wax crimson
-  { territory: "rgba(155, 28, 28, 0.45)", swatch: "#9b1c1c", ink: "#5e0d0d", label: "Sealing wax" },
-  // Royal indigo blue
-  { territory: "rgba(31, 58, 138, 0.45)", swatch: "#1f3a8a", ink: "#142457", label: "Admiralty" },
-  // Evergreen brigade
-  { territory: "rgba(27, 95, 58, 0.45)", swatch: "#1b5f3a", ink: "#0f3a23", label: "Evergreen" },
-  // Mustard / desert ochre
-  { territory: "rgba(168, 114, 26, 0.5)", swatch: "#a8721a", ink: "#5b3d0c", label: "Ochre" },
-  // Plum / heather
-  { territory: "rgba(92, 43, 102, 0.45)", swatch: "#5c2b66", ink: "#3b1942", label: "Plum" },
-  // Slate ink
-  { territory: "rgba(52, 73, 94, 0.5)", swatch: "#34495e", ink: "#1c2733", label: "Slate" },
-] as const;
+export const SEAT_COLORS: readonly SeatColor[] = [
+  { face: "#e8492f", edge: "#a82a17", ink: "#ffffff", label: "Red" },
+  { face: "#2f6fe0", edge: "#1b449a", ink: "#ffffff", label: "Blue" },
+  { face: "#7fbf3a", edge: "#4d7d1b", ink: "#17290a", label: "Green" },
+  { face: "#f6b930", edge: "#b97f0e", ink: "#3d2600", label: "Yellow" },
+  { face: "#8b4fc6", edge: "#592c88", ink: "#ffffff", label: "Purple" },
+  { face: "#f4f0e6", edge: "#b9b09a", ink: "#33302a", label: "Ivory" },
+];
 
-const COMMAND_SEATS: readonly Seat[] = [
-  { territory: "rgba(239, 68, 68, 0.45)", swatch: "#ef4444", ink: "#ef4444", label: "Scarlet" },
-  { territory: "rgba(234, 179, 8, 0.45)", swatch: "#eab308", ink: "#eab308", label: "Gold" },
-  { territory: "rgba(34, 197, 94, 0.45)", swatch: "#22c55e", ink: "#22c55e", label: "Signal green" },
-  { territory: "rgba(139, 92, 246, 0.45)", swatch: "#8b5cf6", ink: "#8b5cf6", label: "Violet" },
-  { territory: "rgba(59, 130, 246, 0.45)", swatch: "#3b82f6", ink: "#3b82f6", label: "Royal blue" },
-  { territory: "rgba(217, 70, 239, 0.45)", swatch: "#d946ef", ink: "#d946ef", label: "Magenta" },
-] as const;
-
-const PALETTE: Record<AppTheme, readonly Seat[]> = {
-  parchment: PARCHMENT_SEATS,
-  command: COMMAND_SEATS,
+/** Bare wood: a region nobody has claimed. */
+export const UNCLAIMED_COLOR: SeatColor = {
+  face: "#c79f6d",
+  edge: "#8d6739",
+  ink: "#2b1a08",
+  label: "Unclaimed",
 };
 
-export function playerColorsForTheme(theme: AppTheme) {
-  const seats = PALETTE[theme];
-  return {
-    territory: seats.map((s) => s.territory),
-    swatch: seats.map((s) => s.swatch),
-    ink: seats.map((s) => s.ink),
-    label: seats.map((s) => s.label),
-  };
+export function seatColor(colorIndex: number): SeatColor {
+  const n = SEAT_COLORS.length;
+  return SEAT_COLORS[((colorIndex % n) + n) % n]!;
 }
 
-/* === Static exports (parchment) used by SVG/styles where we don't yet thread
- *    the theme through. Kept stable so existing call sites compile. === */
-export const PLAYER_TERRITORY_FILLS: string[] = PARCHMENT_SEATS.map((s) => s.territory);
-export const PLAYER_UI_SWATCHES: string[] = PARCHMENT_SEATS.map((s) => s.swatch);
-export const PLAYER_INK_COLORS: string[] = PARCHMENT_SEATS.map((s) => s.ink);
-export const PLAYER_COLOR_LABELS: readonly string[] = PARCHMENT_SEATS.map((s) => s.label);
-
-export const UNCLAIMED_FILL = "rgba(243, 226, 184, 0.55)";
-export const STROKE_DEFAULT = "rgba(78, 52, 24, 0.75)";
-
-/* Command-theme fall-backs (used when we explicitly need the dark scheme) */
-export const COMMAND_PLAYER_SWATCHES: string[] = COMMAND_SEATS.map((s) => s.swatch);
-export const COMMAND_UNCLAIMED_FILL = "rgba(15, 23, 42, 0.75)";
-export const COMMAND_STROKE_DEFAULT = "rgba(148, 163, 184, 0.35)";
+/** Colour of whoever sits at `playerIndex`; bare wood when the region is unclaimed. */
+export function colorForPlayer(
+  players: ReadonlyArray<{ colorIndex: number }>,
+  playerIndex: number
+): SeatColor {
+  const p = playerIndex >= 0 ? players[playerIndex] : undefined;
+  return p ? seatColor(p.colorIndex) : UNCLAIMED_COLOR;
+}

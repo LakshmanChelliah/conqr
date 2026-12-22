@@ -1,36 +1,24 @@
 "use client";
 
-import { AlertTriangle } from "lucide-react";
+import { AnimatePresence, motion } from "framer-motion";
 
-type Props = {
-  message: string | null;
-  variant?: "warning" | "info";
-  fullWidth?: boolean;
-};
-
-/**
- * Server `actionRejected` reasons and other transient toasts. The parent owns
- * timing/dismissal; this component is purely presentational.
- */
-export function ActionHintToast({ message, variant = "warning", fullWidth = false }: Props) {
-  if (!message) return null;
-  const palette =
-    variant === "info"
-      ? "border-[#1f3a8a]/45 bg-[#1f3a8a]/12 text-[#142457]"
-      : "border-[color:var(--wax-gold)]/55 bg-[color:var(--wax-gold)]/15 text-[color:var(--ink-strong)]";
-  const icon =
-    variant === "info" ? null : (
-      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[color:var(--wax-gold)]" aria-hidden />
-    );
+/** Why the server turned a move down. The parent owns timing; this never blocks a tap. */
+export function ActionHintToast({ message }: { message: string | null }) {
   return (
-    <div
-      role="status"
-      className={`flex items-start gap-2 rounded-xl border px-4 py-3 text-sm shadow-md md:text-sm ${palette} ${
-        fullWidth ? "w-full" : ""
-      }`}
-    >
-      {icon}
-      <span className="min-w-0 flex-1">{message}</span>
+    <div role="status" className="pointer-events-none fixed inset-x-0 top-16 z-[75] flex justify-center px-4">
+      <AnimatePresence>
+        {message && (
+          <motion.p
+            key={message}
+            initial={{ y: -20, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="parchment-surface-strong max-w-md rounded-2xl px-5 py-3 text-center font-bold text-ink-strong"
+          >
+            {message}
+          </motion.p>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

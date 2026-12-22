@@ -9,9 +9,7 @@
  * this component only orchestrates presentation and outbound intents.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Loader2 } from "lucide-react";
 import { useReducedMotion } from "framer-motion";
 import { GameBattleView } from "@/components/game-battle-view";
 import { ActionHintToast } from "@/components/action-hint-toast";
@@ -21,6 +19,7 @@ import { MissingPartyHost } from "@/components/missing-party-host";
 import { ReconnectGraceBanner } from "@/components/reconnect-grace-banner";
 import { FirstRunTutorial } from "@/components/first-run-tutorial";
 import { LobbySetupModal } from "@/components/lobby/lobby-setup-modal";
+import type { CopiedLink } from "@/components/lobby/session-bar";
 import { LobbyView } from "@/components/lobby/lobby-view";
 import { useGameFeel } from "@/hooks/use-game-feel";
 import { useGameSocket } from "@/hooks/use-game-socket";
@@ -36,7 +35,6 @@ import {
 } from "@/lib/game-room-session-storage";
 import { firstFreeLobbyColor, lobbyTakenColorIndices, normalizeColorIndex } from "@/lib/lobby-colors";
 import { resolveMySeat } from "@/lib/resolve-my-seat";
-import { roomHeaderCopy } from "@/lib/room-header-copy";
 import {
   DEFAULT_GAME_LOBBY_SETTINGS,
   type GameLobbySettings,
@@ -89,7 +87,7 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
   const prefersReducedMotion = useReducedMotion();
   const [callsignDraft, setCallsignDraft] = useState(() => readStoredCallsign());
   const [colorDraft, setColorDraft] = useState(0);
-  const [copyDone, setCopyDone] = useState(false);
+  const [copied, setCopied] = useState<CopiedLink>(null);
   const [eliminatedOverlayDismissed, setEliminatedOverlayDismissed] = useState(false);
   const [gameOverOverlayDismissed, setGameOverOverlayDismissed] = useState(false);
   const [gameOverRevealAllowed, setGameOverRevealAllowed] = useState(false);
@@ -328,41 +326,18 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
     setSeatEditorRequested(false);
   }, [callsignDraft, colorDraft, sendLobbyProfile]);
 
-  const copyInvite = useCallback(() => {
-    const url = typeof window !== "undefined" ? window.location.href : "";
-    void (async () => {
-      const ok = await copyTextToClipboard(url);
-      if (!ok) return;
-      setCopyDone(true);
-      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
-      copyTimerRef.current = setTimeout(() => {
-        copyTimerRef.current = null;
-        setCopyDone(false);
-      }, 2000);
-    })();
-  }, []);
-
-  /**
-   * Build a spectator URL by appending `spectator=1` to the current location.
-   * Recipients of this link skip seat creation and watch read-only via the
-   * same WebSocket the server is already broadcasting to all connections.
-   */
-  const copySpectatorLink = useCallback(() => {
-    if (typeof window === "undefined") return;
+  const copyLink = useCallback(async (kind: "invite" | "spectator") => {
     const url = new URL(window.location.href);
-    url.searchParams.set("spectator", "1");
-    /** Strip query params unrelated to spectating so the link stays clean. */
-    url.searchParams.delete("quickmatch");
-    void (async () => {
-      const ok = await copyTextToClipboard(url.toString());
-      if (!ok) return;
-      setCopyDone(true);
-      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
-      copyTimerRef.current = setTimeout(() => {
-        copyTimerRef.current = null;
-        setCopyDone(false);
-      }, 2000);
-    })();
+    // Guests should land in the plain room, whatever brought the host here.
+    url.search = "";
+    if (kind === "spectator") url.searchParams.set("spectator", "1");
+    if (!(await copyTextToClipboard(url.toString()))) return;
+    setCopied(kind);
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = setTimeout(() => {
+      copyTimerRef.current = null;
+      setCopied(null);
+    }, 2000);
   }, []);
 
   const isLobby = snapshot?.phase === "lobby";
@@ -400,10 +375,9 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
     ? lobbySettingsDraft
     : (snapshot?.lobbyGameSettings ?? DEFAULT_GAME_LOBBY_SETTINGS);
 
-  const header = roomHeaderCopy(snapshot?.phase);
-
   const needsFirstTimeSetup = Boolean(
     !spectatorMode &&
+      !quickmatchMode &&
       isLobby &&
       snapshot &&
       status === "open" &&
@@ -413,155 +387,111 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
   const setupModalOpen =
     (needsFirstTimeSetup && !firstTimeSetupDismissed) || (!spectatorMode && seatEditorRequested);
 
-  return (
-    <div className="flex flex-col gap-8">
-      <header
-        className={
-          isLobby
-            ? "parchment-surface rounded-xl px-4 pb-6 pt-1 md:px-6 md:pb-7 md:pt-1"
-            : "parchment-surface-strong rounded-xl px-4 py-5 md:px-6 md:py-6"
-        }
-      >
-        <Link
-          href="/"
-          className="inline-flex min-h-11 items-center gap-2 rounded-lg px-1 text-sm font-medium text-[color:var(--wax-red)] transition hover:text-[color:var(--wax-red-bright)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--wax-red)] md:min-h-10"
-        >
-          <span aria-hidden className="text-lg leading-none text-[color:var(--wax-red)]/80">
-            ←
-          </span>
-          Back to home
-        </Link>
-        <p className="mt-4 text-xs font-semibold uppercase tracking-wide text-[color:var(--ink-faint)] md:mt-5">
-          {header.kicker}
-        </p>
-        <h1 className="mt-1.5 text-3xl font-bold tracking-tight text-[color:var(--ink-strong)] md:text-4xl">
-          {header.title}
-        </h1>
-        {header.subtitle ? (
-          <p className="mt-2 max-w-xl text-pretty text-base leading-relaxed text-[color:var(--ink-faint)] md:text-sm">
-            {header.subtitle}
-          </p>
-        ) : null}
-      </header>
-
-      <div className={`flex flex-col ${isLobby ? "gap-0" : "gap-6"}`}>
-        <ActionHintToast message={actionHint} fullWidth={isLobby} />
-
-        {spectatorMode && snapshot && (
-          <div
-            role="status"
-            className="parchment-surface mx-auto flex w-full max-w-[min(100%,80rem)] items-start gap-3 rounded-xl border border-[color:var(--wax-gold)]/45 bg-[color:var(--wax-gold)]/10 px-4 py-3 text-xs text-[color:var(--ink-strong)] md:text-sm"
-          >
-            <span
-              aria-hidden
-              className="mt-0.5 inline-flex h-2 w-2 shrink-0 rounded-full bg-[color:var(--wax-gold)] shadow-[0_0_10px_rgba(168,114,26,0.5)]"
-            />
-            <p className="leading-snug">
-              <span className="font-semibold text-[color:var(--wax-gold)]">Spectator mode.</span> You can
-              watch the match in real time, but cannot take a seat or send actions. Drop the{" "}
-              <span className="font-mono">?spectator=1</span> from the URL to join a future lobby.
-            </p>
-          </div>
-        )}
-
-        {snapshot && !isLobby && (
-          <div className="relative mx-auto w-full max-w-[min(100%,80rem)] flex flex-col gap-4">
-            <ReconnectGraceBanner players={snapshot.players} />
-            <GameBattleView
-              snapshot={snapshot}
-              myConnectionId={myConnectionId}
-              pendingResumePlayerIndex={spectatorMode ? null : (resumeMeta?.playerIndex ?? null)}
-              socketRef={socketRef}
-              suppressDiceOverlay={snapshot.phase === "ended" && gameOverRevealAllowed}
-              emoteEvents={emoteEvents}
-              onSendEmote={sendEmote}
-              onOpenTutorial={openTutorial}
-              dossier={dossier}
-              onTradeCards={sendTradeCards}
-            />
-
-            <EliminatedOverlay
-              open={showEliminatedModal}
-              onSpectate={() => setEliminatedOverlayDismissed(true)}
-            />
-
-            {snapshot.phase === "ended" && (
-              <GameOverModal
-                open={showGameOverModal}
-                snapshot={snapshot}
-                isHost={isHost}
-                isConnectionOpen={status === "open"}
-                viewerWon={viewerWonTheMatch}
-                winnerDisplayName={winnerDisplayName}
-                onPlayAgain={sendReturnToLobby}
-                onRematchSameSeed={(seed) => {
-                  // Pin the next match's seed BEFORE handing control back to the
-                  // lobby; settings persist across returnToLobby so the host's
-                  // next "Start" reuses this exact dice/card/mission trajectory.
-                  sendLobbyGameSettings({ matchSeed: seed });
-                  sendReturnToLobby();
-                }}
-                onDismiss={() => setGameOverOverlayDismissed(true)}
-              />
-            )}
-          </div>
-        )}
-
-        {snapshot && isLobby && (
-          <>
-            <LobbyView
-              snapshot={snapshot}
-              roomId={roomId}
-              myConnectionId={myConnectionId}
-              status={status}
-              error={error}
-              copyDone={copyDone}
-              isHost={isHost}
-              settings={displayLobbySettings}
-              panelOpen={matchSettingsPanelOpen}
-              onPanelOpenChange={setMatchSettingsPanelOpen}
-              onCopyInvite={copyInvite}
-              onCopySpectator={copySpectatorLink}
-              isSpectator={spectatorMode}
-              onEditSeat={() => setSeatEditorRequested(true)}
-              onStartGame={sendStartGame}
-              onSetSettingsDraft={(updater) =>
-                setLobbySettingsDraft((s) => (typeof updater === "function" ? updater(s) : updater))
-              }
-              sendLobbyGameSettings={sendLobbyGameSettings}
-              queueLobbyNumericSettings={queueLobbyNumericSettings}
-              onAddBot={sendAddBot}
-              onRemoveBot={sendRemoveBot}
-            />
-
-            <LobbySetupModal
-              open={setupModalOpen}
-              isConnectionOpen={status === "open"}
-              seatPresent={Boolean(myLobbyRow)}
-              callsignDraft={callsignDraft}
-              onCallsignChange={setCallsignDraft}
-              colorDraft={colorDraft}
-              onColorChange={setColorDraft}
-              takenColors={lobbyTakenColors}
-              onSubmit={applyCallsign}
-              onClose={() => {
-                setSeatEditorRequested(false);
-                setFirstTimeSetupDismissed(true);
-              }}
-            />
-          </>
-        )}
-
-        {!snapshot && status === "open" && (
-          <p className="flex w-full items-center justify-center gap-2 text-center text-sm text-[color:var(--ink-faint)]">
-            <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[color:var(--wax-red)]/80" aria-hidden />
-            Unrolling the dispatches…
-          </p>
-        )}
-      </div>
-
+  const overlays = (
+    <>
+      <ActionHintToast message={actionHint} />
       <FirstRunTutorial open={tutorialOpen} onClose={closeTutorial} />
-    </div>
+    </>
+  );
+
+  if (!snapshot) {
+    return (
+      <main className="flex flex-1 items-center justify-center p-6 text-center">
+        <p role="status" className="font-display text-2xl text-felt-ink">
+          {error ?? (status === "closed" ? "Lost the connection. Trying again" : "Setting up the board")}
+        </p>
+        {overlays}
+      </main>
+    );
+  }
+
+  if (isLobby) {
+    return (
+      <main className="mx-auto w-full max-w-[76rem] px-4 pb-8 pt-3 md:px-6 md:pt-6">
+        <h1 className="font-display text-4xl text-felt-ink md:text-5xl">Who&apos;s playing?</h1>
+        {(spectatorMode || error || status !== "open") && (
+          <p role="status" className="mt-2 text-lg font-bold text-felt-ink-soft">
+            {error ?? (status !== "open" ? "Reconnecting" : "You are watching. The match shows up here when it starts.")}
+          </p>
+        )}
+        <div className="mt-5 md:mt-7">
+          <LobbyView
+            snapshot={snapshot}
+            roomId={roomId}
+            myConnectionId={myConnectionId}
+            isConnectionOpen={status === "open"}
+            copied={copied}
+            isHost={isHost}
+            settings={displayLobbySettings}
+            panelOpen={matchSettingsPanelOpen}
+            onPanelOpenChange={setMatchSettingsPanelOpen}
+            onCopyInvite={() => void copyLink("invite")}
+            onCopySpectator={() => void copyLink("spectator")}
+            onEditSeat={() => setSeatEditorRequested(true)}
+            onStartGame={sendStartGame}
+            onSetSettingsDraft={setLobbySettingsDraft}
+            sendLobbyGameSettings={sendLobbyGameSettings}
+            queueLobbyNumericSettings={queueLobbyNumericSettings}
+            onAddBot={sendAddBot}
+            onRemoveBot={sendRemoveBot}
+          />
+        </div>
+        <LobbySetupModal
+          open={setupModalOpen}
+          isConnectionOpen={status === "open"}
+          seatPresent={Boolean(myLobbyRow)}
+          callsignDraft={callsignDraft}
+          onCallsignChange={setCallsignDraft}
+          colorDraft={colorDraft}
+          onColorChange={setColorDraft}
+          takenColors={lobbyTakenColors}
+          onSubmit={applyCallsign}
+          onClose={() => {
+            setSeatEditorRequested(false);
+            setFirstTimeSetupDismissed(true);
+          }}
+        />
+        {overlays}
+      </main>
+    );
+  }
+
+  return (
+    // A phone gets the whole screen under the header, so the board never scrolls away from its controls.
+    <main className="flex h-[calc(100dvh-3.5rem)] flex-col overflow-hidden md:h-auto md:flex-1 md:overflow-visible">
+      <ReconnectGraceBanner players={snapshot.players} />
+      <GameBattleView
+        snapshot={snapshot}
+        myConnectionId={myConnectionId}
+        pendingResumePlayerIndex={spectatorMode ? null : (resumeMeta?.playerIndex ?? null)}
+        socketRef={socketRef}
+        emoteEvents={emoteEvents}
+        onSendEmote={sendEmote}
+        onOpenTutorial={openTutorial}
+        dossier={dossier}
+        onTradeCards={sendTradeCards}
+        onOpenResults={gameOverOverlayDismissed ? () => setGameOverOverlayDismissed(false) : undefined}
+      />
+      <EliminatedOverlay open={showEliminatedModal} onSpectate={() => setEliminatedOverlayDismissed(true)} />
+      <GameOverModal
+        open={showGameOverModal}
+        snapshot={snapshot}
+        isHost={isHost}
+        isConnectionOpen={status === "open"}
+        viewerWon={viewerWonTheMatch}
+        winnerDisplayName={winnerDisplayName}
+        onPlayAgain={sendReturnToLobby}
+        onRematchSameSeed={(seed) => {
+          // Pin the next match's seed BEFORE handing control back to the
+          // lobby; settings persist across returnToLobby so the host's
+          // next "Start" reuses this exact dice/card/mission trajectory.
+          sendLobbyGameSettings({ matchSeed: seed });
+          sendReturnToLobby();
+        }}
+        onDismiss={() => setGameOverOverlayDismissed(true)}
+      />
+      {overlays}
+    </main>
   );
 }
 
@@ -570,15 +500,11 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
 
   if (!host) {
     return (
-      <div className="flex w-full max-w-2xl flex-col gap-6">
+      <main className="mx-auto w-full max-w-2xl p-6">
         <MissingPartyHost />
-      </div>
+      </main>
     );
   }
 
-  return (
-    <div className="flex w-full max-w-none flex-col">
-      <GameRoomInner key={roomId} roomId={roomId} host={host} />
-    </div>
-  );
+  return <GameRoomInner key={roomId} roomId={roomId} host={host} />;
 }

@@ -1,60 +1,46 @@
 "use client";
 
+import { BotPanel } from "@/components/lobby/bot-panel";
+import { HostLaunchPanel } from "@/components/lobby/host-launch-panel";
+import { HostSettingsPanel } from "@/components/lobby/host-settings-panel";
+import { LobbyRoster, MAX_SEATS } from "@/components/lobby/lobby-roster";
+import { SessionBar, type CopiedLink } from "@/components/lobby/session-bar";
 import type { BotDifficulty, GameLobbySettings, RoomSnapshot } from "@/types/game-room";
-import { BotPanel } from "./bot-panel";
-import { HostLaunchPanel } from "./host-launch-panel";
-import { HostSettingsPanel } from "./host-settings-panel";
-import { LobbyRoster } from "./lobby-roster";
-import { SessionBar } from "./session-bar";
 
 type Props = {
   snapshot: RoomSnapshot;
   roomId: string;
   myConnectionId: string | null;
-  status: "connecting" | "open" | "closed" | "error";
-  error: string | null;
-  copyDone: boolean;
+  isConnectionOpen: boolean;
+  copied: CopiedLink;
   isHost: boolean;
   settings: GameLobbySettings;
   panelOpen: boolean;
   onPanelOpenChange: (open: boolean) => void;
   onCopyInvite: () => void;
-  /** Copies a `?spectator=1`-tagged URL for read-only sharing. */
-  onCopySpectator?: () => void;
-  /** True when the current viewer joined via the spectator link. */
-  isSpectator?: boolean;
+  onCopySpectator: () => void;
   onEditSeat: () => void;
   onStartGame: () => void;
-  onSetSettingsDraft: (
-    updater: GameLobbySettings | ((s: GameLobbySettings) => GameLobbySettings)
-  ) => void;
+  onSetSettingsDraft: (updater: (s: GameLobbySettings) => GameLobbySettings) => void;
   sendLobbyGameSettings: (partial: Partial<GameLobbySettings>) => void;
   queueLobbyNumericSettings: (partial: Partial<GameLobbySettings>) => void;
-  /** Host-only: add a bot at the requested difficulty. */
-  onAddBot?: (difficulty: BotDifficulty) => void;
-  /** Host-only: remove the bot at the supplied seat index. */
-  onRemoveBot?: (playerIndex: number) => void;
+  onAddBot: (difficulty: BotDifficulty) => void;
+  onRemoveBot: (playerIndex: number) => void;
 };
 
-/**
- * Pure layout/composition for the lobby dashboard once the local seat is
- * profiled. Drafting and storage live with the parent so the first-join modal
- * can share the same state.
- */
+/** Everyone at the table before the match. Drafts and storage live with the parent. */
 export function LobbyView({
   snapshot,
   roomId,
   myConnectionId,
-  status,
-  error,
-  copyDone,
+  isConnectionOpen,
+  copied,
   isHost,
   settings,
   panelOpen,
   onPanelOpenChange,
   onCopyInvite,
   onCopySpectator,
-  isSpectator,
   onEditSeat,
   onStartGame,
   onSetSettingsDraft,
@@ -63,52 +49,43 @@ export function LobbyView({
   onAddBot,
   onRemoveBot,
 }: Props) {
-  const playerCount = snapshot.players.length;
-  const showLaunch = isHost && playerCount >= 2;
+  const { players } = snapshot;
+  const host = players.find((p) => p.connectionId === snapshot.hostConnectionId);
   return (
-    <div className="flex w-full flex-col gap-6 lg:mx-0 lg:grid lg:max-w-none lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.9fr)] lg:gap-8">
-      <SessionBar
-        roomId={roomId}
-        status={status}
-        error={error}
-        playerCount={playerCount}
-        copyDone={copyDone}
-        onCopyInvite={onCopyInvite}
-        onCopySpectator={onCopySpectator}
-        isSpectator={isSpectator}
-      />
-      <LobbyRoster
-        snapshot={snapshot}
-        myConnectionId={myConnectionId}
-        status={status}
-        onEditSeat={onEditSeat}
-        isHost={isHost}
-        onRemoveBot={onRemoveBot}
-      />
-      <HostSettingsPanel
-        settings={settings}
-        isHost={isHost}
-        isConnectionOpen={status === "open"}
-        panelOpen={panelOpen}
-        onPanelOpenChange={onPanelOpenChange}
-        onSetSettingsDraft={onSetSettingsDraft}
-        sendLobbyGameSettings={sendLobbyGameSettings}
-        queueLobbyNumericSettings={queueLobbyNumericSettings}
-      />
-      {isHost && (
-        <BotPanel
-          playerCount={playerCount}
-          isConnectionOpen={status === "open"}
-          onAddBot={(d) => onAddBot?.(d)}
+    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:gap-8">
+      <div className="flex min-w-0 flex-col gap-6">
+        <LobbyRoster
+          snapshot={snapshot}
+          myConnectionId={myConnectionId}
+          onEditSeat={onEditSeat}
+          isHost={isHost}
+          onRemoveBot={onRemoveBot}
         />
-      )}
-      {showLaunch && (
+        {isHost && (
+          <BotPanel seatsLeft={MAX_SEATS - players.length} isConnectionOpen={isConnectionOpen} onAddBot={onAddBot} />
+        )}
+        <SessionBar roomId={roomId} copied={copied} onCopyInvite={onCopyInvite} onCopySpectator={onCopySpectator} />
+      </div>
+      {/* On a phone these join the same column, so the start button can stick to the bottom of the page. */}
+      <div className="contents lg:flex lg:min-w-0 lg:flex-col-reverse lg:gap-6">
+        <HostSettingsPanel
+          settings={settings}
+          isHost={isHost}
+          isConnectionOpen={isConnectionOpen}
+          panelOpen={panelOpen}
+          onPanelOpenChange={onPanelOpenChange}
+          onSetSettingsDraft={onSetSettingsDraft}
+          sendLobbyGameSettings={sendLobbyGameSettings}
+          queueLobbyNumericSettings={queueLobbyNumericSettings}
+        />
         <HostLaunchPanel
-          players={snapshot.players}
-          isConnectionOpen={status === "open"}
+          players={players}
+          hostName={host?.displayName || null}
+          isHost={isHost}
+          isConnectionOpen={isConnectionOpen}
           onStartGame={onStartGame}
         />
-      )}
+      </div>
     </div>
   );
 }

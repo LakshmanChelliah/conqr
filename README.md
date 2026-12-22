@@ -10,15 +10,15 @@
 - Classic 42-territory board with continent bonuses, cards, and optional secret missions
 - Authoritative game server for turns, dice, and troop counts (cheat-resistant)
 - AI opponents (Recruit / Veteran / General) plus quickmatch vs bots
-- Mobile-first battle UI: pinch-zoom map, troop dialogs, turn guidance
-- Field Ops theme with light/dark mode, emotes, reconnect grace, rematch
+- Works by thumb or mouse: pinch-zoom map, one action card, capture odds on every target
+- Tabletop look with rolling dice, moving armies, and light/dark mode, emotes, reconnect grace, rematch
 
 ## Tech stack
 
 | Layer | Choice |
 | --- | --- |
 | Frontend | Next.js App Router, React 19, Tailwind CSS 4, Framer Motion |
-| Map | `react-simple-maps` (SVG only) |
+| Map | Hand-built SVG tiles |
 | Realtime | PartyServer on Cloudflare Workers + `partysocket` |
 | Local UI state | Zustand (ephemeral only) |
 | Tests | Vitest (engine / bots / cards / missions) |
@@ -44,7 +44,7 @@ Clients send actions; the game room validates them, runs the pure risk engine, a
 conqr/
 ├── src/                 # Next.js app, UI, shared types & board data
 │   ├── app/             # Routes (home, /game/[roomId])
-│   ├── components/      # Lobby, map, HUD, mobile battle UI
+│   ├── components/      # Lobby, board, dice, action card
 │   ├── hooks/           # PartySocket, feel prefs, emote feed
 │   ├── lib/             # Client helpers (pure where possible)
 │   ├── data/            # Territory graph & SVG paths

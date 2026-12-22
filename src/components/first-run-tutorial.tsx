@@ -1,210 +1,154 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import {
-  Crosshair,
-  Flag,
-  HandCoins,
-  Map as MapIcon,
-  ScrollText,
-  Sparkles,
-  X,
-} from "lucide-react";
+import { ArmyStack } from "@/components/board-art";
+import { Die } from "@/components/battle-dice";
+import { TableDialog } from "@/components/table-dialog";
+import { SEAT_COLORS } from "@/lib/player-colors";
 
-type Step = {
-  id: string;
-  kicker: string;
-  title: string;
-  body: string;
-  Icon: typeof Crosshair;
-};
+const [RED, BLUE] = SEAT_COLORS as [(typeof SEAT_COLORS)[number], (typeof SEAT_COLORS)[number]];
 
-const STEPS: Step[] = [
+function Pile({ armies, color, x, y = 52 }: { armies: number; color: typeof RED; x: number; y?: number }) {
+  return (
+    <g transform={`translate(${x} ${y}) scale(1.7)`}>
+      <ArmyStack armies={armies} color={color} />
+    </g>
+  );
+}
+
+const Arrow = ({ d }: { d: string }) => (
+  <path d={d} fill="none" stroke="#fff8e8" strokeWidth={5} strokeLinecap="round" strokeDasharray="0.1 11" />
+);
+
+const STEPS = [
   {
-    id: "setup-claim",
-    kicker: "Setup · Claim",
-    title: "Plant your flag",
-    body: "Tap an unclaimed region to capture it with one army. Turn passes after each placement until everyone has spent their starting pool.",
-    Icon: MapIcon,
+    title: "Claim the map",
+    body: "Take turns tapping empty regions. When they are all taken, put your spare armies on regions you own.",
+    art: (
+      <>
+        <Pile armies={1} color={RED} x={60} />
+        <Pile armies={1} color={BLUE} x={140} />
+        <Pile armies={1} color={RED} x={220} />
+      </>
+    ),
   },
   {
-    id: "setup-deploy",
-    kicker: "Setup · Deploy",
-    title: "Reinforce your front",
-    body: "Once the map fills, you spend reserves on regions you already hold. Stack borders you want to defend or push from.",
-    Icon: ScrollText,
+    title: "Reinforce",
+    body: "Each turn starts with new armies: one for every three regions, plus a bonus for each whole continent. Tap your regions to place them.",
+    art: (
+      <>
+        <Pile armies={3} color={RED} x={95} />
+        <Arrow d="M125 42H165" />
+        <Pile armies={9} color={RED} x={200} y={58} />
+      </>
+    ),
   },
   {
-    id: "reinforce",
-    kicker: "Turn · Reinforce",
-    title: "Bring in armies",
-    body: "Each turn you receive territories ÷ 3 (min 2) plus full-continent bonuses. Tap your regions to place — one tap = +1.",
-    Icon: HandCoins,
+    title: "Attack",
+    body: "Tap your region, then a neighbour. The tag on each neighbour is your chance of taking it. You need at least two armies to attack.",
+    art: (
+      <>
+        <Pile armies={8} color={RED} x={70} y={58} />
+        <Arrow d="M102 42Q140 8 178 42" />
+        <Pile armies={3} color={BLUE} x={210} />
+      </>
+    ),
   },
   {
-    id: "attack",
-    kicker: "Turn · Attack",
-    title: "Press the offensive",
-    body: "Tap an attacker, then an adjacent enemy or unclaimed region. Turbo keeps rolling until you stop or you must commit captured troops.",
-    Icon: Crosshair,
+    title: "Read the dice",
+    body: "Highest die meets highest die, and the lower one loses an army. Ties go to the defender.",
+    art: null,
   },
   {
-    id: "fortify",
-    kicker: "Turn · Fortify",
-    title: "Re-route troops",
-    body: "End attacks, then move armies between any two of your connected regions before passing the turn. Use it to seed your next push.",
-    Icon: Sparkles,
-  },
-  {
-    id: "end-turn",
-    kicker: "Turn · End",
-    title: "Pass the dice",
-    body: "End fortify to hand off. Capture territories twice in one turn to earn a bonus spin at the start of your next turn.",
-    Icon: Flag,
+    title: "Move and pass",
+    body: "End your attacks, then slide armies between two of your connected regions if you like. End your turn and the next player goes.",
+    art: (
+      <>
+        <Pile armies={2} color={RED} x={70} />
+        <Arrow d="M102 42H178" />
+        <Pile armies={7} color={RED} x={210} y={58} />
+      </>
+    ),
   },
 ];
 
-type Props = {
-  open: boolean;
-  onClose: () => void;
-};
+/** Plays the rule out: 6 beats 5, and the tie at 4 goes to the defender. */
+function TutorialDice() {
+  const reduced = useReducedMotion() === true;
+  const [landed, setLanded] = useState(reduced);
+  const dice = [
+    { value: 6, color: RED, won: true },
+    { value: 4, color: RED, won: false },
+    { value: 5, color: BLUE, won: false },
+    { value: 4, color: BLUE, won: true },
+  ];
+  useEffect(() => {
+    const t = window.setTimeout(() => setLanded(true), 1100);
+    return () => window.clearTimeout(t);
+  }, []);
+  return (
+    <div className="flex items-center gap-3" aria-hidden>
+      {dice.map((d, i) => (
+        <div key={i} className={i === 2 ? "ml-4" : ""}>
+          <Die
+            index={i}
+            value={d.value}
+            color={d.color}
+            size={46}
+            roll={!reduced}
+            seconds={0.8 + i * 0.06}
+            fate={landed ? (d.won ? "win" : "lose") : null}
+          />
+        </div>
+      ))}
+    </div>
+  );
+}
 
-/**
- * Modal "spotlight" walkthrough. We use a centered card flow rather than DOM
- * spotlights to stay robust across mobile + fullscreen modes — the steps cover
- * every game phase in order with the same hand-drawn parchment chrome.
- */
-export function FirstRunTutorial({ open, onClose }: Props) {
-  const [stepIdx, setStepIdx] = useState(0);
-  const prefersReducedMotion = useReducedMotion();
-  const step = STEPS[stepIdx];
-  const isLast = stepIdx === STEPS.length - 1;
-
-  const close = useCallback(() => {
-    setStepIdx(0);
+/** Five cards that explain a turn. Opens once on a player's first match, and from the "?" button. */
+export function FirstRunTutorial({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const [at, setAt] = useState(0);
+  const reduced = useReducedMotion() === true;
+  const step = STEPS[at]!;
+  const last = at === STEPS.length - 1;
+  const close = () => {
+    setAt(0);
     onClose();
-  }, [onClose]);
-
-  useEffect(() => {
-    if (!open) {
-      /* eslint-disable-next-line react-hooks/set-state-in-effect -- reset progress when the overlay re-opens */
-      setStepIdx(0);
-    }
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") close();
-      if (e.key === "ArrowRight") setStepIdx((i) => Math.min(STEPS.length - 1, i + 1));
-      if (e.key === "ArrowLeft") setStepIdx((i) => Math.max(0, i - 1));
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, close]);
-
-  const portalTarget = useMemo(() => (typeof document === "undefined" ? null : document.body), []);
-  if (!portalTarget) return null;
-
-  return createPortal(
-    <AnimatePresence>
-      {open && (
-        <motion.div
-          className="fixed inset-0 z-[80] flex items-center justify-center bg-[color:var(--ink-strong)]/65 p-4 backdrop-blur-md"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="tutorial-title"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: prefersReducedMotion ? 0.1 : 0.25 }}
-        >
+  };
+  return (
+    <TableDialog open={open} title={step.title} onClose={close}>
+      <div className="flex h-32 items-center justify-center overflow-hidden rounded-2xl bg-[#146f6d]">
+        <AnimatePresence mode="wait" initial={false}>
           <motion.div
-            initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 10 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.97 }}
-            transition={{ duration: prefersReducedMotion ? 0.12 : 0.3 }}
-            className="parchment-surface-strong relative w-full max-w-lg rounded-3xl p-6 md:p-7"
+            key={at}
+            initial={reduced ? { opacity: 0 } : { opacity: 0, x: 50 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={reduced ? { opacity: 0 } : { opacity: 0, x: -50 }}
+            transition={{ duration: 0.16 }}
           >
-            <button
-              type="button"
-              onClick={close}
-              aria-label="Close tutorial"
-              className="absolute right-3 top-3 inline-flex h-9 w-9 items-center justify-center rounded-full text-[color:var(--ink-faint)] transition hover:bg-[color:var(--parchment-deep)] hover:text-[color:var(--ink-strong)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--wax-gold)]"
-            >
-              <X className="h-4 w-4" aria-hidden />
-            </button>
-            <div className="flex items-start gap-4">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-[color:var(--paper-stroke)] bg-[color:var(--wax-gold)]/15 text-[color:var(--wax-gold)]">
-                <step.Icon className="h-6 w-6" aria-hidden />
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="font-mono text-[10px] uppercase tracking-[0.32em] text-[color:var(--wax-red)]">
-                  {step.kicker}
-                </p>
-                <h2 id="tutorial-title" className="mt-1 text-2xl font-bold tracking-tight text-[color:var(--ink-strong)] md:text-xl">
-                  {step.title}
-                </h2>
-                <p className="mt-3 text-base leading-relaxed text-[color:var(--ink-faint)] md:text-sm">
-                  {step.body}
-                </p>
-              </div>
-            </div>
-
-            <div className="mt-6 flex items-center gap-2">
-              {STEPS.map((s, i) => (
-                <span
-                  key={s.id}
-                  aria-hidden
-                  className={`h-1.5 flex-1 rounded-full transition ${
-                    i <= stepIdx ? "bg-[color:var(--wax-red)]/85" : "bg-[color:var(--paper-stroke)]"
-                  }`}
-                />
-              ))}
-            </div>
-
-            <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <button
-                type="button"
-                onClick={() => setStepIdx((i) => Math.max(0, i - 1))}
-                disabled={stepIdx === 0}
-                className="inline-flex min-h-11 items-center justify-center rounded-xl border border-[color:var(--paper-stroke)] bg-[color:var(--parchment-inset)] px-4 text-sm font-semibold text-[color:var(--ink-strong)] transition hover:bg-[color:var(--parchment-deep)] disabled:opacity-40 disabled:cursor-not-allowed"
-              >
-                Back
-              </button>
-              <div className="flex flex-1 items-center justify-end gap-3">
-                <button
-                  type="button"
-                  onClick={close}
-                  className="inline-flex min-h-11 items-center justify-center rounded-xl border border-transparent px-3 text-xs font-semibold uppercase tracking-wide text-[color:var(--ink-faint)] hover:text-[color:var(--wax-red)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--wax-gold)]"
-                >
-                  Skip
-                </button>
-                {isLast ? (
-                  <button
-                    type="button"
-                    onClick={close}
-                    className="inline-flex min-h-11 items-center justify-center rounded-xl border border-[color:var(--wax-emerald)]/60 bg-[color:var(--wax-emerald)]/20 px-5 text-sm font-bold text-[color:var(--wax-emerald)] shadow-[0_4px_18px_-6px_rgba(44,107,58,0.5)] transition hover:bg-[color:var(--wax-emerald)]/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--wax-gold)]"
-                  >
-                    Take the field
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setStepIdx((i) => Math.min(STEPS.length - 1, i + 1))}
-                    className="inline-flex min-h-11 items-center justify-center rounded-xl border border-[color:var(--wax-red)] bg-[color:var(--wax-red)] px-5 text-sm font-bold text-[color:var(--parchment-bg)] shadow-[0_4px_18px_-6px_rgba(155,28,28,0.5)] transition hover:bg-[color:var(--wax-red-bright)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--wax-gold)]"
-                  >
-                    Next
-                  </button>
-                )}
-              </div>
-            </div>
+            {step.art ? (
+              <svg viewBox="0 0 280 84" className="h-28 w-[19rem] max-w-full" aria-hidden>
+                {step.art}
+              </svg>
+            ) : (
+              <TutorialDice />
+            )}
           </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>,
-    portalTarget
+        </AnimatePresence>
+      </div>
+      <p className="mt-4 min-h-[6.5rem] text-lg leading-snug">{step.body}</p>
+      <div className="mt-3 flex items-center gap-3">
+        <button type="button" onClick={() => setAt(at - 1)} disabled={at === 0} className="btn btn-quiet">
+          Back
+        </button>
+        <span className="flex-1 text-center font-bold tabular-nums text-ink-faint">
+          {at + 1} of {STEPS.length}
+        </span>
+        <button type="button" onClick={() => (last ? close() : setAt(at + 1))} className="btn btn-primary">
+          {last ? "Play" : "Next"}
+        </button>
+      </div>
+    </TableDialog>
   );
 }

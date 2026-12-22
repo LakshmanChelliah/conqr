@@ -1,6 +1,7 @@
 /**
  * Classic-style 42-territory board graph used by both the SVG map and the
- * PartyKit engine: continents, adjacency, SVG path data, and bonus tables.
+ * game server: continents, adjacency, and bonus tables. The artwork for each
+ * region is in `board-shapes.ts`, which only the client loads.
  *
  * Treat this as immutable game data. Engine and UI must agree on territory
  * ids; changing adjacency or ids requires coordinated server + client updates.
@@ -19,7 +20,6 @@ export type Territory = {
   name: string;
   continentId: ContinentId;
   adjacency: string[];
-  pathData: string;
 };
 
 export const CONTINENT_BONUS: Record<ContinentId, number> = {
@@ -53,81 +53,6 @@ export const CONTINENT_DISPLAY_NAME: Record<ContinentId, string> = {
 export function getContinentBonus(continentId: ContinentId): number {
   return CONTINENT_BONUS[continentId];
 }
-
-/**
- * Hand-drawn-island territory shapes: 16 seeded vertices smoothed with quadratic
- * Bezier midpoints. The per-id seed makes each territory unique but stable
- * across renders, so the map reads as a deliberately stylised cartographer's
- * sketch instead of a regular polygon grid.
- */
-function territoryPath(cx: number, cy: number, id: string, r = 30): string {
-  const seed = Array.from(id).reduce((sum, ch, idx) => sum + ch.charCodeAt(0) * (idx + 3), 0);
-  const N = 16;
-  const points: [number, number][] = [];
-  for (let i = 0; i < N; i++) {
-    const a = (Math.PI * 2 * i) / N - Math.PI / N;
-    // Stable pseudo-random ripple in [-0.32, +0.42] relative to base radius.
-    const ripple = 0.74 + (((seed * (i + 7) + i * i * 31) % 40) / 100);
-    points.push([cx + r * ripple * Math.cos(a), cy + r * ripple * Math.sin(a)]);
-  }
-  // Smooth via quadratic Beziers: midpoint of consecutive vertices is the
-  // anchor, the vertex itself the control point.
-  const mid = (a: [number, number], b: [number, number]): [number, number] => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-  let d = `M ${mid(points[N - 1], points[0])[0].toFixed(1)} ${mid(points[N - 1], points[0])[1].toFixed(1)}`;
-  for (let i = 0; i < N; i++) {
-    const cur = points[i];
-    const nxt = points[(i + 1) % N];
-    const m = mid(cur, nxt);
-    d += ` Q ${cur[0].toFixed(1)} ${cur[1].toFixed(1)} ${m[0].toFixed(1)} ${m[1].toFixed(1)}`;
-  }
-  d += " Z";
-  return d;
-}
-
-const POS: Record<string, [number, number]> = {
-  alaska: [100, 120],
-  northwest_territory: [200, 100],
-  greenland: [340, 80],
-  alberta: [180, 180],
-  ontario: [280, 180],
-  quebec: [340, 180],
-  western_united_states: [160, 240],
-  eastern_united_states: [280, 250],
-  central_america: [200, 310],
-  venezuela: [300, 400],
-  peru: [280, 480],
-  brazil: [360, 450],
-  argentina: [320, 560],
-  iceland: [500, 100],
-  scandinavia: [540, 80],
-  ukraine: [600, 140],
-  northern_europe: [520, 140],
-  western_europe: [480, 180],
-  southern_europe: [540, 200],
-  great_britain: [460, 140],
-  north_africa: [520, 280],
-  egypt: [580, 260],
-  east_africa: [620, 340],
-  congo: [560, 380],
-  south_africa: [580, 460],
-  madagascar: [660, 420],
-  ural: [720, 120],
-  siberia: [820, 100],
-  yakutsk: [920, 80],
-  kamchatka: [1040, 100],
-  irkutsk: [900, 140],
-  mongolia: [880, 200],
-  japan: [980, 200],
-  afghanistan: [760, 200],
-  middle_east: [640, 220],
-  india: [780, 320],
-  china: [820, 240],
-  siam: [860, 340],
-  indonesia: [940, 480],
-  new_guinea: [1000, 480],
-  western_australia: [980, 580],
-  eastern_australia: [1040, 560],
-};
 
 const ADJ: Record<string, string[]> = {
   alaska: ["northwest_territory", "alberta", "kamchatka"],
@@ -219,41 +144,13 @@ const META: { id: string; name: string; continentId: ContinentId }[] = [
   { id: "eastern_australia", name: "E. Australia", continentId: "australia" },
 ];
 
-export const TERRITORIES: Territory[] = META.map((m) => {
-  const [cx, cy] = POS[m.id];
-  return {
-    id: m.id,
-    name: m.name,
-    continentId: m.continentId,
-    adjacency: ADJ[m.id],
-    pathData: territoryPath(cx, cy, m.id),
-  };
-});
+export const TERRITORIES: Territory[] = META.map((m) => ({ ...m, adjacency: ADJ[m.id] }));
 
 export const TERRITORY_IDS = TERRITORIES.map((t) => t.id);
 
 export const TERRITORY_BY_ID: Record<string, Territory> = Object.fromEntries(
   TERRITORIES.map((t) => [t.id, t])
 );
-
-/** Unique adjacent pairs whose endpoints lie on different continents (sea / long links). */
-export const CROSS_CONTINENT_ADJACENCY_PAIRS: ReadonlyArray<readonly [string, string]> = (() => {
-  const seen = new Set<string>();
-  const out: [string, string][] = [];
-  for (const t of TERRITORIES) {
-    for (const adjId of t.adjacency) {
-      const adj = TERRITORY_BY_ID[adjId];
-      if (!adj || adj.continentId === t.continentId) continue;
-      const a = t.id < adjId ? t.id : adjId;
-      const b = t.id < adjId ? adjId : t.id;
-      const key = `${a}\0${b}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      out.push([a, b]);
-    }
-  }
-  return out;
-})();
 
 export const CONTINENT_TERRITORY_IDS: Record<ContinentId, string[]> = (
   [

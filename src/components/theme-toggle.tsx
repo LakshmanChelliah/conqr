@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Moon, Sun } from "lucide-react";
+import { HEADER_BUTTON } from "@/components/feel-pref-toggle";
 
 type Theme = "light" | "dark";
 
@@ -47,19 +48,9 @@ export function ThemeFooterToggle() {
       onClick={toggle}
       aria-label={label}
       title={label}
-      className="inline-flex h-9 items-center gap-2 rounded-lg border border-[color:var(--paper-stroke)] bg-[color:var(--ops-surface)] px-3 text-xs font-semibold text-[color:var(--ink-strong)] transition hover:bg-[color:var(--ops-surface-muted)] hover:text-[color:var(--wax-red)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--wax-red)]"
+      className={HEADER_BUTTON}
     >
-      {theme === "light" ? (
-        <>
-          <Moon className="h-4 w-4" aria-hidden />
-          <span className="hidden sm:inline">Dark</span>
-        </>
-      ) : (
-        <>
-          <Sun className="h-4 w-4" aria-hidden />
-          <span className="hidden sm:inline">Light</span>
-        </>
-      )}
+      {theme === "light" ? <Moon className="h-5 w-5" aria-hidden /> : <Sun className="h-5 w-5" aria-hidden />}
     </button>
   );
 }

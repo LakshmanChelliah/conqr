@@ -1,24 +1,25 @@
 /**
- * App bootstrap: fonts, SEO metadata (conqr.net), Field Ops chrome
- * (header / footer), and theme + feel-pref toggles shared by every route.
+ * App bootstrap: fonts, SEO metadata (conqr.net), Tabletop chrome
+ * (header), and theme + feel-pref toggles shared by every route.
  */
 import type { Metadata } from "next";
 import Link from "next/link";
-import { DM_Sans, Geist_Mono } from "next/font/google";
+import { Figtree, Lilita_One } from "next/font/google";
 import "./globals.css";
 import { FeelPrefToggle } from "@/components/feel-pref-toggle";
 import { ThemeFooterToggle } from "@/components/theme-toggle";
 import { ThemeBootstrap } from "@/components/theme-bootstrap";
 
-const bodyFont = DM_Sans({
+const bodyFont = Figtree({
   variable: "--font-body",
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+  weight: ["500", "600", "700", "800"],
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
+const displayFont = Lilita_One({
+  variable: "--font-lilita",
   subsets: ["latin"],
+  weight: "400",
 });
 
 export const metadata: Metadata = {
@@ -44,22 +45,22 @@ export default function RootLayout({
     <html
       lang="en"
       data-theme="light"
-      className={`${bodyFont.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${bodyFont.variable} ${displayFont.variable} h-full antialiased`}
     >
       <body
-        className="flex min-h-full flex-col text-[color:var(--foreground)]"
+        className="flex min-h-full flex-col font-medium"
         suppressHydrationWarning
       >
         <ThemeBootstrap />
-        <header className="shrink-0 border-b border-[color:var(--paper-stroke)] bg-[color:var(--ops-surface)]/90 backdrop-blur-sm">
-          <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-4 py-3 md:px-6">
+        <header className="shrink-0">
+          <div className="mx-auto flex h-14 w-full max-w-[88rem] items-center justify-between gap-3 px-4 md:h-16 md:px-6">
             <Link
               href="/"
-              className="text-sm font-bold tracking-tight text-[color:var(--ink-strong)] transition-colors hover:text-[color:var(--wax-red)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--wax-red)]"
+              className="site-logo font-display inline-flex min-h-11 items-center rounded-lg text-3xl leading-none text-felt-ink"
             >
               Conqr
             </Link>
-            <div className="flex items-center gap-2">
+            <div className="-mr-2 flex items-center gap-1">
               <FeelPrefToggle />
               <ThemeFooterToggle />
             </div>

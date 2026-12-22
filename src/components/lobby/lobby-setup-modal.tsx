@@ -1,14 +1,14 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import { Ban, Loader2, User } from "lucide-react";
-import { PLAYER_COLOR_LABELS, PLAYER_UI_SWATCHES } from "@/lib/player-colors";
+import { Meeple } from "@/components/meeple";
+import { TableDialog } from "@/components/table-dialog";
 import { MAX_CALLSIGN } from "@/lib/game-room-session-storage";
+import { SEAT_COLORS } from "@/lib/player-colors";
 
 type Props = {
   open: boolean;
   isConnectionOpen: boolean;
-  /** Falsy until our seat row has appeared in the lobby snapshot. */
+  /** False until our seat row has appeared in the lobby snapshot. */
   seatPresent: boolean;
   callsignDraft: string;
   onCallsignChange: (next: string) => void;
@@ -19,11 +19,7 @@ type Props = {
   onClose: () => void;
 };
 
-/**
- * First-join "Set up your seat" dialog. Renders only when invoked; the parent
- * still lays out the session/invite panel behind it so newcomers can copy the
- * link before they commit to a callsign.
- */
+/** Pick a name and a piece. Closing it is fine: the seat keeps a "Set up" button. */
 export function LobbySetupModal({
   open,
   isConnectionOpen,
@@ -36,155 +32,63 @@ export function LobbySetupModal({
   onSubmit,
   onClose,
 }: Props) {
-  const inputRef = useRef<HTMLInputElement | null>(null);
-  const lastFocusRef = useRef<HTMLElement | null>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    lastFocusRef.current = (typeof document !== "undefined" ? document.activeElement : null) as HTMLElement | null;
-    const t = window.setTimeout(() => {
-      inputRef.current?.focus();
-    }, 60);
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.clearTimeout(t);
-      window.removeEventListener("keydown", onKey);
-      lastFocusRef.current?.focus?.();
-    };
-  }, [open, onClose]);
-
-  if (!open) return null;
-
-  const draftColor = ((colorDraft % 6) + 6) % 6;
-
+  const n = SEAT_COLORS.length;
+  const chosen = ((colorDraft % n) + n) % n;
+  const canSubmit = isConnectionOpen && seatPresent && !takenColors.has(chosen);
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center p-4 bg-[color:var(--ink-strong)]/55 backdrop-blur-md sm:p-6">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="lobby-setup-title"
-        className="parchment-surface-strong w-full max-w-md rounded-xl p-6 sm:p-7"
+    <TableDialog open={open} title="Take a seat" onClose={onClose}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (canSubmit) onSubmit();
+        }}
       >
-        <div className="flex items-start gap-3">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-[color:var(--wax-red)]/40 bg-[color:var(--wax-red)]/12 text-[color:var(--wax-red)]">
-            <User className="h-5 w-5" aria-hidden />
+        <label htmlFor="seat-name" className="font-extrabold text-ink-strong">
+          Your name
+        </label>
+        <input
+          id="seat-name"
+          type="text"
+          maxLength={MAX_CALLSIGN}
+          autoComplete="off"
+          enterKeyHint="done"
+          value={callsignDraft}
+          onChange={(e) => onCallsignChange(e.target.value)}
+          disabled={!isConnectionOpen}
+          className="field mt-1.5"
+        />
+        <fieldset className="mt-5">
+          <legend className="font-extrabold text-ink-strong">Your piece</legend>
+          <div className="mt-2 grid grid-cols-3 gap-2.5 sm:grid-cols-6 sm:gap-1.5">
+            {SEAT_COLORS.map((color, i) => {
+              const taken = takenColors.has(i);
+              const on = chosen === i;
+              return (
+                <button
+                  key={color.label}
+                  type="button"
+                  disabled={!isConnectionOpen || taken}
+                  onClick={() => onColorChange(i)}
+                  aria-pressed={on}
+                  aria-label={taken ? `${color.label}, taken` : color.label}
+                  className={`flex flex-col items-center rounded-2xl pb-1.5 pt-2 text-sm font-bold transition-colors disabled:cursor-not-allowed ${
+                    on ? "bg-ink-strong text-card" : "bg-card-muted text-ink"
+                  } ${taken ? "opacity-45" : ""}`}
+                >
+                  <Meeple
+                    color={color}
+                    className={`h-12 w-12 !transition-transform !duration-200 ${on ? "-translate-y-1 scale-110" : ""}`}
+                  />
+                  {taken ? "Taken" : color.label}
+                </button>
+              );
+            })}
           </div>
-          <div className="min-w-0 flex-1">
-            <p id="lobby-setup-title" className="text-xl font-bold tracking-tight text-[color:var(--ink-strong)]">
-              Set up your seat
-            </p>
-            <p className="mt-1 text-sm leading-relaxed text-[color:var(--ink-faint)]">
-              Choose a name and color, then tap Ready Up. You can skip and come back from your roster row.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="ml-1 rounded-md px-2 py-1 text-xs font-medium text-[color:var(--ink-faint)] transition hover:bg-[color:var(--ops-surface-muted)] hover:text-[color:var(--ink-strong)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--wax-red)]"
-            aria-label="Dismiss seat setup"
-          >
-            Skip
-          </button>
-        </div>
-
-        {!seatPresent ? (
-          <div className="parchment-inset-card mt-6 flex items-center justify-center gap-2 rounded-xl py-8 text-sm text-[color:var(--ink-faint)]">
-            <Loader2 className="h-5 w-5 shrink-0 animate-spin text-[color:var(--wax-red)]/80" aria-hidden />
-            Taking your place at the table…
-          </div>
-        ) : (
-          <div className="mt-7 flex flex-col gap-0">
-            <div>
-              <div className="flex items-center justify-between gap-3">
-                <label htmlFor="lobby-setup-callsign" className="text-sm font-medium text-[color:var(--ink-strong)]">
-                  Callsign
-                </label>
-                <span className="tabular-nums font-mono text-[11px] text-[color:var(--ink-faint)]" aria-live="polite">
-                  {callsignDraft.length}/{MAX_CALLSIGN}
-                </span>
-              </div>
-              <input
-                id="lobby-setup-callsign"
-                ref={inputRef}
-                type="text"
-                maxLength={MAX_CALLSIGN}
-                autoComplete="off"
-                value={callsignDraft}
-                onChange={(e) => onCallsignChange(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") onSubmit();
-                }}
-                placeholder="e.g. Frostline"
-                disabled={!isConnectionOpen}
-                className="mt-2.5 h-12 w-full rounded-xl border border-[color:var(--paper-stroke)] bg-[color:var(--parchment-bg)] px-3.5 text-[15px] leading-none text-[color:var(--ink-strong)] placeholder:text-[color:var(--ink-mist)] focus:border-[color:var(--wax-red)] focus:outline-none focus:ring-2 focus:ring-[color:var(--wax-red)]/25 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm"
-              />
-            </div>
-
-            <fieldset className="mt-6 min-w-0 border-0 p-0">
-              <legend className="text-sm font-medium text-[color:var(--ink-strong)]">Tactical color</legend>
-              <p className="mt-1 text-xs leading-relaxed text-[color:var(--ink-faint)]">
-                Six distinct sealing-wax inks. Slots already chosen by someone who tapped Ready Up are locked.
-              </p>
-              <div
-                className="mt-3.5 grid grid-cols-3 gap-2 sm:grid-cols-6 sm:gap-2.5"
-                role="group"
-                aria-label="Tactical color"
-              >
-                {PLAYER_UI_SWATCHES.map((swatch, idx) => {
-                  const selected = draftColor === idx;
-                  const takenByOther = takenColors.has(idx);
-                  return (
-                    <button
-                      key={idx}
-                      type="button"
-                      disabled={!isConnectionOpen || takenByOther}
-                      onClick={() => onColorChange(idx)}
-                      aria-pressed={selected}
-                      aria-label={`${PLAYER_COLOR_LABELS[idx] ?? `Color ${idx + 1}`}${selected ? ", selected" : ""}${takenByOther ? ", taken by another player" : ""}`}
-                      className={`relative flex h-12 items-center justify-center rounded-xl border transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--wax-gold)] disabled:cursor-not-allowed ${
-                        takenByOther
-                          ? "border-[color:var(--paper-stroke)] bg-[color:var(--parchment-inset)]/40 opacity-45 saturate-[0.35]"
-                          : selected
-                            ? "border-[color:var(--wax-red)] bg-[color:var(--parchment-inset)] shadow-[inset_0_0_0_1px_var(--wax-red)]"
-                            : "border-[color:var(--paper-stroke)] bg-[color:var(--parchment-inset)]/60 hover:border-[color:var(--ink-faint)] hover:bg-[color:var(--parchment-inset)]"
-                      }`}
-                    >
-                      <span
-                        className={`h-8 w-8 rounded-full border border-[color:var(--ink-strong)]/40 shadow-inner ${
-                          selected && !takenByOther
-                            ? "ring-2 ring-[color:var(--wax-gold)] ring-offset-2 ring-offset-[color:var(--parchment-inset)]"
-                            : "ring-1 ring-[color:var(--paper-stroke)]"
-                        }`}
-                        style={{ backgroundColor: swatch }}
-                      />
-                      {takenByOther && (
-                        <span className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-xl bg-[color:var(--parchment-inset)]/60">
-                          <Ban className="h-4 w-4 text-[color:var(--ink-faint)]" aria-hidden />
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </fieldset>
-
-            <button
-              type="button"
-              onClick={onSubmit}
-              disabled={!isConnectionOpen || takenColors.has(draftColor)}
-              className="mt-6 h-12 w-full rounded-xl border-2 border-[color:var(--wax-red)] bg-[color:var(--wax-red)] text-sm font-semibold text-[color:var(--parchment-bg)] shadow-[0_4px_18px_-8px_rgba(155,28,28,0.45)] transition hover:bg-[color:var(--wax-red-bright)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--wax-gold)] disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              Ready Up
-            </button>
-          </div>
-        )}
-      </div>
-    </div>
+        </fieldset>
+        <button type="submit" disabled={!canSubmit} className="btn btn-primary mt-6 w-full text-xl">
+          {seatPresent ? "I'm ready" : "Finding you a seat"}
+        </button>
+      </form>
+    </TableDialog>
   );
 }

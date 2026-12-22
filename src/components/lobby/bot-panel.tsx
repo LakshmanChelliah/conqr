@@ -1,110 +1,40 @@
 "use client";
 
-import { motion } from "framer-motion";
-import { Bot, Plus } from "lucide-react";
 import { useState } from "react";
+import { Plus } from "lucide-react";
+import { ChoiceRow } from "@/components/lobby/setting-controls";
 import type { BotDifficulty } from "@/types/game-room";
 
-const MAX_SEATS = 6;
+export const BOT_LEVELS: ReadonlyArray<{ id: BotDifficulty; label: string; blurb: string }> = [
+  { id: "recruit", label: "Easy", blurb: "Attacks whatever is next door. Good for learning." },
+  { id: "veteran", label: "Medium", blurb: "Only takes fights it expects to win." },
+  { id: "general", label: "Hard", blurb: "Goes for whole continents and finishes off weak players." },
+];
 
 type Props = {
-  /** Current lobby seat count (humans + bots). */
-  playerCount: number;
-  /** True when the PartyKit socket is open and the action can be sent. */
+  /** Seats still open. */
+  seatsLeft: number;
   isConnectionOpen: boolean;
-  /** Host action: insert a bot at the chosen difficulty. */
   onAddBot: (difficulty: BotDifficulty) => void;
 };
 
-const DIFFICULTIES: ReadonlyArray<{ id: BotDifficulty; label: string; blurb: string }> = [
-  { id: "recruit", label: "Recruit", blurb: "Greedy, no chains. Easy practice." },
-  { id: "veteran", label: "Veteran", blurb: "EV-positive chains, focused deploy." },
-  { id: "general", label: "General", blurb: "Continent + mission-aware, hunts eliminations." },
-];
-
-/**
- * Host-only widget for filling the remaining lobby seats with bots. Always
- * rendered for the host while in lobby; disables the add button when the
- * lobby is full or the socket isn't open. Hidden entirely for non-hosts.
- */
-export function BotPanel({ playerCount, isConnectionOpen, onAddBot }: Props) {
-  const [pending, setPending] = useState<BotDifficulty>("recruit");
-  const full = playerCount >= MAX_SEATS;
-  const disabled = full || !isConnectionOpen;
+/** Host only: fill empty seats with computer players. */
+export function BotPanel({ seatsLeft, isConnectionOpen, onAddBot }: Props) {
+  const [level, setLevel] = useState<BotDifficulty>("veteran");
+  const full = seatsLeft <= 0;
   return (
-    <motion.section
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.3, delay: 0.14 }}
-      aria-labelledby="bot-panel-heading"
-      className="parchment-surface relative overflow-hidden rounded-xl p-5 md:p-6 lg:col-start-1 lg:row-start-3 lg:min-h-0 lg:self-start"
-    >
-      <div className="flex items-start gap-3">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[color:var(--paper-stroke)] bg-[color:var(--wax-emerald)]/15 text-[color:var(--wax-emerald)]">
-          <Bot className="h-5 w-5" aria-hidden />
-        </div>
-        <div className="min-w-0 flex-1">
-          <h2
-            id="bot-panel-heading"
-            className="text-lg font-bold tracking-tight text-[color:var(--ink-strong)]"
-          >
-            Fill seats with bots
-          </h2>
-          <p className="mt-0.5 text-sm text-[color:var(--ink-faint)]">
-            Add up to {MAX_SEATS - playerCount} more AI opponent{MAX_SEATS - playerCount === 1 ? "" : "s"}; humans always seat first.
-          </p>
-        </div>
+    <section aria-labelledby="lobby-bots" className="parchment-surface rounded-3xl p-5 md:p-6">
+      <h2 id="lobby-bots" className="font-display text-2xl text-ink-strong">
+        Add bots
+      </h2>
+      <div className="mt-3 flex flex-col gap-4 sm:flex-row sm:items-center">
+        <ChoiceRow label="Bot level" value={level} options={BOT_LEVELS} onChange={setLevel} />
+        <button type="button" disabled={full || !isConnectionOpen} onClick={() => onAddBot(level)} className="btn btn-quiet flex-1">
+          <Plus className="h-5 w-5" aria-hidden />
+          {full ? "All seats taken" : "Add a bot"}
+        </button>
       </div>
-
-      <div
-        role="radiogroup"
-        aria-labelledby="bot-panel-difficulty-label"
-        className="mt-4 flex flex-col gap-2"
-      >
-        <span id="bot-panel-difficulty-label" className="sr-only">
-          Bot difficulty
-        </span>
-        {DIFFICULTIES.map((d) => {
-          const checked = pending === d.id;
-          return (
-            <button
-              key={d.id}
-              type="button"
-              role="radio"
-              aria-checked={checked}
-              onClick={() => setPending(d.id)}
-              className={`group flex items-start gap-3 rounded-xl border px-3 py-2.5 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--wax-gold)] ${
-                checked
-                  ? "border-[color:var(--wax-emerald)] bg-[color:var(--wax-emerald)]/10"
-                  : "border-[color:var(--paper-stroke)] bg-[color:var(--parchment-inset)]/60 hover:bg-[color:var(--parchment-deep)]/50"
-              }`}
-            >
-              <span
-                className={`mt-1 h-3 w-3 shrink-0 rounded-full border-2 ${
-                  checked
-                    ? "border-[color:var(--wax-emerald)] bg-[color:var(--wax-emerald)]"
-                    : "border-[color:var(--ink-faint)]"
-                }`}
-                aria-hidden
-              />
-              <span className="min-w-0">
-                <span className="block font-medium text-[color:var(--ink-strong)]">{d.label}</span>
-                <span className="mt-0.5 block text-xs leading-snug text-[color:var(--ink-faint)]">{d.blurb}</span>
-              </span>
-            </button>
-          );
-        })}
-      </div>
-
-      <button
-        type="button"
-        disabled={disabled}
-        onClick={() => onAddBot(pending)}
-        className="mt-4 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-[color:var(--wax-emerald)]/60 bg-[color:var(--wax-emerald)]/15 px-5 text-sm font-semibold text-[color:var(--wax-emerald)] transition hover:bg-[color:var(--wax-emerald)]/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--wax-gold)] disabled:cursor-not-allowed disabled:opacity-50"
-      >
-        <Plus className="h-4 w-4" aria-hidden />
-        {full ? "Lobby is full" : `Add ${pending} bot`}
-      </button>
-    </motion.section>
+      <p className="mt-3 text-ink-faint">{BOT_LEVELS.find((l) => l.id === level)?.blurb}</p>
+    </section>
   );
 }

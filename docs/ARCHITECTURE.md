@@ -17,8 +17,8 @@ flowchart LR
 
 | Layer | Role |
 | --- | --- |
-| `src/app` | App Router pages, metadata, global Field Ops theme |
-| `src/components` | Lobby, battle map, HUD, mobile docks |
+| `src/app` | App Router pages, metadata, global Tabletop theme |
+| `src/components` | Lobby, board, dice, action card |
 | `src/hooks/use-game-socket.ts` | PartySocket lifecycle, resume tokens, outbound actions |
 | `src/types/game-room.ts` | Shared wire types (client ↔ server) |
 | `party/index.ts` | Room I/O, seats, bots, reconnect grace, broadcasts |
