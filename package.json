@@ -2,7 +2,7 @@
   "name": "conqr",
   "version": "0.1.0",
   "private": true,
-  "description": "Real-time multiplayer world-conquest strategy game — share a link, claim territories, fight on an authoritative PartyKit board.",
+  "description": "Real-time multiplayer world-conquest strategy game — share a link, claim territories, fight on an authoritative server board.",
   "author": "Lakshman Chelliah <lakshman.chelliah@gmail.com>",
   "license": "MIT",
   "keywords": [
@@ -10,7 +10,8 @@
     "strategy-game",
     "risk",
     "nextjs",
-    "partykit",
+    "partyserver",
+    "cloudflare-workers",
     "realtime",
     "react",
     "typescript",
@@ -22,12 +23,14 @@
   },
   "homepage": "https://conqr.net",
   "scripts": {
-    "dev": "concurrently -n next,party -c cyan,magenta \"next dev\" \"partykit dev\"",
+    "dev": "concurrently -n next,party -c cyan,magenta \"next dev\" \"npm run dev:party\"",
     "dev:next": "next dev",
-    "dev:party": "partykit dev",
+    "dev:party": "wrangler dev",
+    "deploy:party": "wrangler deploy",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "typecheck:party": "tsc -p party",
     "test": "vitest run",
     "test:watch": "vitest"
   },
@@ -35,6 +38,7 @@
     "framer-motion": "^12.38.0",
     "lucide-react": "^1.8.0",
     "next": "16.2.3",
+    "partyserver": "^0.5.10",
     "partysocket": "^1.1.16",
     "react": "19.2.4",
     "react-confetti-explosion": "^3.0.3",
@@ -43,6 +47,7 @@
     "zustand": "^5.0.12"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261217.1",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/react": "^19",
@@ -51,10 +56,10 @@
     "concurrently": "^9.2.1",
     "eslint": "^9",
     "eslint-config-next": "16.2.3",
-    "partykit": "0.0.115",
     "playwright": "^1.61.1",
     "tailwindcss": "^4",
     "typescript": "^5",
-    "vitest": "^4.1.9"
+    "vitest": "^4.1.9",
+    "wrangler": "^4.177.0"
   }
 }

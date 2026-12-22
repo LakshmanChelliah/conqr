@@ -1,10 +1,10 @@
 ---
-description: PartyKit server — authoritative state and message handling
+description: Game server (PartyServer on Cloudflare Workers) — authoritative state and message handling
 globs: party/**/*.ts
 alwaysApply: false
 ---
 
-# PartyKit server (`party/`)
+# Game server (`party/`)
 
 - This code is the **source of truth** for room state: territories, troops, turn order, combat resolution, and any randomness.
 - **Validate** every action: current player, valid transitions, and sensible bounds (no negative troops, no attacking out of turn).

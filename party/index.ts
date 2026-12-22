@@ -1,5 +1,6 @@
 /**
- * PartyKit room entrypoint — authoritative multiplayer orchestration.
+ * PartyServer room entrypoint — authoritative multiplayer orchestration.
+ * Runs as a Cloudflare Worker with one Durable Object per room.
  *
  * Flow:
  *   1. Connections join a room id (from the URL). Humans take lobby seats;
@@ -12,7 +13,7 @@
  * Invariants: only the active seat may take turn actions; randomness never
  * runs on the client; reconnect grace + resume tokens reclaim seats.
  */
-import type * as Party from "partykit/server";
+import { routePartykitRequest, Server, type Connection, type ConnectionContext, type WSMessage } from "partyserver";
 import { createEmoteRateLimiter, type EmoteRateLimiter } from "./emote-rate-limiter";
 import { runBotTurnTick } from "./bot-policy";
 import { mulberry32, nonceSeed } from "./rng";
@@ -244,7 +245,16 @@ function parseClientMessage(raw: string): ClientToServerMessage | null {
   }
 }
 
-export default class Server implements Party.Server {
+interface Env extends Cloudflare.Env {
+  /** Binding name `Main` maps to the `/parties/main/:room` URL partysocket uses. */
+  Main: DurableObjectNamespace<Main>;
+}
+
+/**
+ * Hibernation stays off (the default): match state lives in memory, so the
+ * object must stay loaded for as long as anyone is connected.
+ */
+export class Main extends Server<Env> {
   private revision = 0;
   /** Pre-game connections */
   private lobby = new Map<string, LobbyRow>();
@@ -280,8 +290,6 @@ export default class Server implements Party.Server {
    */
   private spectatorIds = new Set<string>();
 
-  constructor(readonly room: Party.Room) {}
-
   /**
    * After any mutation, recompute each seated player's private dossier and
    * unicast it iff it changed (hand length / contents / mission). Mirrors the
@@ -292,7 +300,7 @@ export default class Server implements Party.Server {
    */
   private dispatchSeatDossiers(force = false) {
     if (!this.gameSession) return;
-    const conns = [...this.room.getConnections()];
+    const conns = [...this.getConnections()];
     for (const p of this.gameSession.players) {
       const dossier = seatDossierFor(this.gameSession, p.playerIndex);
       if (!dossier) continue;
@@ -326,7 +334,7 @@ export default class Server implements Party.Server {
       const rows = this.sortedLobby();
       const players: PlayerPublic[] = rows.map((r, i) => lobbyRowToPlayerPublic(r, i));
       return {
-        roomId: this.room.id,
+        roomId: this.name,
         revision: this.revision,
         phase: "lobby",
         hostConnectionId: this.hostConnectionId,
@@ -342,7 +350,7 @@ export default class Server implements Party.Server {
 
   private broadcastSnapshot() {
     const msg: ServerToClientMessage = { type: "snapshot", snapshot: this.snapshot() };
-    this.room.broadcast(JSON.stringify(msg));
+    this.broadcast(JSON.stringify(msg));
   }
 
   /**
@@ -354,7 +362,7 @@ export default class Server implements Party.Server {
     if (!this.gameSession) {
       this.nextAlarmKind = null;
       this.nextAlarmDeadlineMs = null;
-      await this.room.storage.deleteAlarm();
+      await this.ctx.storage.deleteAlarm();
       return;
     }
     const reconnectDeadlines = this.gameSession.players
@@ -376,9 +384,9 @@ export default class Server implements Party.Server {
     this.nextAlarmKind = kind;
     this.nextAlarmDeadlineMs = at;
     if (at === null) {
-      await this.room.storage.deleteAlarm();
+      await this.ctx.storage.deleteAlarm();
     } else {
-      await this.room.storage.setAlarm(at);
+      await this.ctx.storage.setAlarm(at);
     }
   }
 
@@ -441,7 +449,7 @@ export default class Server implements Party.Server {
     await this.scheduleNextAlarm();
   }
 
-  onConnect(conn: Party.Connection, ctx: Party.ConnectionContext) {
+  onConnect(conn: Connection, ctx: ConnectionContext) {
     /**
      * Spectator connections opt in via `?spectator=1` (or `as=spectator`) on
      * the websocket query string. They never take a seat — they're tracked in
@@ -478,7 +486,7 @@ export default class Server implements Party.Server {
     this.broadcastSnapshot();
   }
 
-  async onClose(conn: Party.Connection) {
+  async onClose(conn: Connection) {
     const wasSpectator = this.spectatorIds.delete(conn.id);
 
     if (!this.gameSession) {
@@ -549,7 +557,8 @@ export default class Server implements Party.Server {
     }
   }
 
-  onMessage(message: string, sender: Party.Connection) {
+  onMessage(sender: Connection, message: WSMessage) {
+    if (typeof message !== "string") return;
     const parsed = parseClientMessage(message);
     if (!parsed) return;
 
@@ -588,7 +597,7 @@ export default class Server implements Party.Server {
       };
       // Intentionally do NOT bump revision: emotes are ephemeral and never
       // change snapshot state.
-      this.room.broadcast(JSON.stringify(broadcast));
+      this.broadcast(JSON.stringify(broadcast));
       return;
     }
 
@@ -705,7 +714,7 @@ export default class Server implements Party.Server {
         return;
       }
       const rows = this.sortedLobby();
-      const started = tryStartGame(this.room.id, sender.id, rows, this.lobbyGameSettings);
+      const started = tryStartGame(this.name, sender.id, rows, this.lobbyGameSettings);
       if (!started.ok) {
         console.warn("[risk] startGame:", started.reason);
         const rej: ServerToClientMessage = { type: "actionRejected", reason: started.reason };
@@ -722,7 +731,7 @@ export default class Server implements Party.Server {
       for (const p of this.gameSession.players) {
         if (p.isBot) continue;
         if (!p.connectionId) continue;
-        const conn = [...this.room.getConnections()].find((c) => c.id === p.connectionId);
+        const conn = [...this.getConnections()].find((c) => c.id === p.connectionId);
         if (!conn) continue;
         const secret: ServerToClientMessage = {
           type: "seatSecret",
@@ -752,7 +761,7 @@ export default class Server implements Party.Server {
       this.botRng.clear();
       this.nextBotCallsignIdx = 0;
       let connectedAt = Date.now();
-      for (const c of this.room.getConnections()) {
+      for (const c of this.getConnections()) {
         const nm = nameByConn.get(c.id) ?? "";
         const ci = colorByConn.get(c.id);
         this.lobby.set(c.id, {
@@ -808,4 +817,8 @@ export default class Server implements Party.Server {
   }
 }
 
-Server satisfies Party.Worker;
+export default {
+  async fetch(request, env) {
+    return (await routePartykitRequest(request, env)) ?? new Response("Not found", { status: 404 });
+  },
+} satisfies ExportedHandler<Env>;

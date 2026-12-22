@@ -38,8 +38,8 @@ yarn-error.log*
 # vercel
 .vercel
 
-# partykit local dev state
-.partykit/
+# wrangler local dev state
+.wrangler/
 
 # typescript
 *.tsbuildinfo

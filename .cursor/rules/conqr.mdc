@@ -7,21 +7,21 @@ alwaysApply: true
 
 ## Stack
 - Next.js App Router, React 19, Tailwind 4, Framer Motion, Lucide.
-- Realtime: PartyKit (authoritative state) + partysocket on the client.
+- Realtime: PartyServer on Cloudflare Workers (authoritative state) + partysocket on the client.
 - Map: `react-simple-maps` (SVG only — no canvas for the map).
-- Zustand: local/ephemeral UI only. Room/turn/troops/dice: PartyKit only.
+- Zustand: local/ephemeral UI only. Room/turn/troops/dice: game server only.
 
 ## Patterns
-- **Turn protection:** Only the active player may start attacks, drafts, or other turn actions (enforce in PartyKit; UI may mirror for UX).
-- **Determinism:** Dice and random outcomes run on the PartyKit server, not the client.
-- **Shareable rooms:** Features must not break “copy URL → friend joins same room” (room id in URL, PartyKit connection, etc.).
+- **Turn protection:** Only the active player may start attacks, drafts, or other turn actions (enforce in `party/`; UI may mirror for UX).
+- **Determinism:** Dice and random outcomes run on the game server, not the client.
+- **Shareable rooms:** Features must not break “copy URL → friend joins same room” (room id in URL, game server connection, etc.).
 
 ## UI
 - Field Ops: cool off-white / night `#12151A`, signal orange `#E85D04` for primary CTA and “your turn”, DM Sans, flat solid panels (no glass/neon). Light/dark via `data-theme`.
 - Mobile first: min ~44px tap targets; map supports pinch zoom + pan.
 
 ## When adding a feature
-1. If it changes synced gameplay or lobby behavior, update PartyKit (typically `onMessage` / room state) first.
+1. If it changes synced gameplay or lobby behavior, update the game server (typically `onMessage` / room state) first.
 2. Then wire the client; keep client optimistic UI separate from source of truth.
 
 ## Next.js
