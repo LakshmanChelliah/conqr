@@ -646,6 +646,52 @@ describe("forfeit cascades — applyForfeitEffects", () => {
     expect(finished.phase).toBe("ended");
     expect(finished.winnerIndex).toBe(0);
   });
+
+  it.each([0, 1, 2])("setup reaches play when seat %i forfeits partway through", (victim) => {
+    let s = startSession(3, { startingArmiesPerPlayer: 4 });
+    let placements = 0;
+    while (s.phase !== "playing") {
+      if (placements === 4) {
+        const f = tryVoluntaryForfeit(s, s.players[victim].connectionId);
+        if (!f.ok) throw new Error(f.reason);
+        s = f.session;
+      }
+      const active = s.setup!.activePlayerIndex;
+      expect(s.players[active].status).toBe("active");
+      const conn = s.players[active].connectionId;
+      const own = TERRITORY_IDS.find((id) => s.territoryState[id].ownerIndex === active);
+      const free = TERRITORY_IDS.find((id) => s.territoryState[id].ownerIndex === -1);
+      const r = s.phase === "setupClaim" ? trySetupClaimPlacement(s, conn, free!) : trySetupDeployPlacement(s, conn, own!);
+      if (!r.ok) throw new Error(r.reason);
+      s = r.session;
+      expect(++placements).toBeLessThan(60);
+    }
+    expect(s.playing?.activePlayerIndex).not.toBe(victim);
+  });
+
+  it.each(["setupClaim", "setupDeploy"] as const)("starts the next phase when the last seat still placing in %s forfeits", (phase) => {
+    const base = startSession(3);
+    const territoryState = { ...base.territoryState };
+    TERRITORY_IDS.slice(0, 9).forEach((id, i) => {
+      territoryState[id] = { ownerIndex: i % 3, armies: 1 };
+    });
+    const s: GameSession = {
+      ...base,
+      phase,
+      territoryState,
+      setup: { activePlayerIndex: 1, deployRemaining: [0, 2, 0], placementsRemainingThisTurn: 1 },
+    };
+    const r = tryVoluntaryForfeit(s, CONN(1));
+    if (!r.ok) throw new Error(r.reason);
+    if (phase === "setupClaim") {
+      expect(r.session.phase).toBe("setupDeploy");
+      expect(r.session.setup?.deployRemaining[1]).toBe(0);
+      expect(r.session.setup?.activePlayerIndex).toBe(0);
+    } else {
+      expect(r.session.phase).toBe("playing");
+      expect(r.session.playing?.activePlayerIndex).not.toBe(1);
+    }
+  });
 });
 
 describe("reconnect grace + resumeSeatByToken", () => {

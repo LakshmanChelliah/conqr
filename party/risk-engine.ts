@@ -655,7 +655,12 @@ export function applyForfeitEffects(session: GameSession, victimPlayerIndex: num
   }
   s = applySetupSoleSurvivorEnd(s);
   if ((s.phase === "setupClaim" || s.phase === "setupDeploy") && s.setup) {
-    s = ensureSetupActivePlayerEligible(s);
+    /** Drop the victim's unplaced armies so setup never waits on an empty seat. */
+    const deployRemaining = s.setup.deployRemaining.map((r, i) => (i === victimPlayerIndex ? 0 : r));
+    s = { ...s, setup: { ...s.setup, deployRemaining } };
+    s = deployRemaining.every((r) => r === 0)
+      ? finishSetupBudgets(s, s.territoryState)
+      : ensureSetupActivePlayerEligible(s);
   }
   return s;
 }
@@ -857,6 +862,29 @@ function transitionToPlaying(session: GameSession, ts: TerritoryPublicState): Ga
 }
 
 /**
+ * Leaves the current setup phase once every budget is spent. Claiming moves to
+ * setupDeploy while empty regions remain; otherwise the match starts.
+ */
+function finishSetupBudgets(session: GameSession, ts: TerritoryPublicState): GameSession {
+  const unclaimedLeft = TERRITORY_IDS.some((id) => ts[id].ownerIndex === -1);
+  if (session.phase !== "setupClaim" || !unclaimedLeft) {
+    return finalizePlayingSession(transitionToPlaying(session, ts));
+  }
+  /** Forfeited seats keep their regions but get no reserves to place. */
+  const grants = session.players.map((p, i) => (playerIsCompeting(p) ? reinforceGrant(ts, i) : 0));
+  return finalizePlayingSession({
+    ...session,
+    phase: "setupDeploy",
+    territoryState: ts,
+    setup: {
+      activePlayerIndex: findNextWithArmies(grants, -1),
+      deployRemaining: grants,
+    },
+    lastCombat: null,
+  });
+}
+
+/**
  * setupClaim: each player starts with `gameRules.startingArmiesPerPlayer` placements.
  * - unclaimed territory → claim with `count` armies (default 1), spends `count` from budget
  * - own territory → +1 army (spends 1); `count` is ignored
@@ -919,23 +947,7 @@ export function trySetupClaimPlacement(
 
   const allDone = rem.every((r) => r === 0);
   if (allDone) {
-    const unclaimedLeft = TERRITORY_IDS.some((id) => ts[id].ownerIndex === -1);
-    if (!unclaimedLeft) {
-      return { ok: true, session: finalizePlayingSession(transitionToPlaying(session, ts)) };
-    }
-    const grants = session.players.map((_, i) => reinforceGrant(ts, i));
-    const activeDeploy = findNextWithArmies(grants, -1);
-    const nextSession: GameSession = {
-      ...session,
-      phase: "setupDeploy",
-      territoryState: ts,
-      setup: {
-        activePlayerIndex: activeDeploy,
-        deployRemaining: grants,
-      },
-      lastCombat: null,
-    };
-    return { ok: true, session: finalizePlayingSession(nextSession) };
+    return { ok: true, session: finishSetupBudgets(session, ts) };
   }
 
   const rules = session.gameRules;
