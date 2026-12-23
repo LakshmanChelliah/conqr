@@ -8,7 +8,7 @@ alwaysApply: true
 ## Stack
 - Next.js App Router, React 19, Tailwind 4, Framer Motion, Lucide.
 - Realtime: PartyServer on Cloudflare Workers (authoritative state) + partysocket on the client.
-- Map: `react-simple-maps` (SVG only — no canvas for the map).
+- Map: hand-built SVG tiles (`src/data/board-shapes.ts`, no canvas for the map).
 - Zustand: local/ephemeral UI only. Room/turn/troops/dice: game server only.
 
 ## Patterns
@@ -17,7 +17,10 @@ alwaysApply: true
 - **Shareable rooms:** Features must not break “copy URL → friend joins same room” (room id in URL, game server connection, etc.).
 
 ## UI
-- Field Ops: cool off-white / night `#12151A`, signal orange `#E85D04` for primary CTA and “your turn”, DM Sans, flat solid panels (no glass/neon). Light/dark via `data-theme`.
+- Tabletop: a wooden board game on a felt table. Teal felt background, thick cream cards, painted buttons that press down (`.btn`), red `--accent` for the one main action. Lilita One for headings and buttons, Figtree for text. Tokens and shared classes live in `src/app/globals.css`; seat colours only in `src/lib/player-colors.ts`. Light/dark via `data-theme`.
+- Plain words and sentence case. No all-caps labels, no military jargon.
+- Every move shows on the board: `diffBoardMoves` turns two snapshots into moves, `useBoardPlayback` holds results until the dice land, `BoardEffects` plays them. New moves need an animation and a reduced-motion path.
+- One action card (`BattlePanel`) holds all controls: beside the players on desktop, bottom sheet on a phone. Desktop attacks on one click; phones pick, then confirm.
 - Mobile first: min ~44px tap targets; map supports pinch zoom + pan.
 
 ## When adding a feature

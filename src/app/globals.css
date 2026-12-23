@@ -1,191 +1,359 @@
 @import "tailwindcss";
 
+/* Same split as `useMobileMapLayout`: a phone held either way gets the full-screen table. */
+@custom-variant roomy {
+  @media (min-width: 768px) and (min-height: 501px) {
+    @slot;
+  }
+}
+@custom-variant sideways {
+  @media (max-height: 500px) {
+    @slot;
+  }
+}
+
+/*
+ * Tabletop: a wooden board game on a felt table.
+ * Everything sits on felt. Panels are thick cream cards, buttons are painted
+ * wooden blocks that press down, and seat colours live in `player-colors.ts`.
+ */
 :root {
-  /* === Field Ops — Light === */
-  --ops-bg: #f2f4f7;
-  --ops-surface: #ffffff;
-  --ops-surface-raised: #ffffff;
-  --ops-surface-muted: #e8ebf0;
-  --ops-ink: #12151a;
-  --ops-ink-strong: #0a0c0f;
-  --ops-ink-faint: #5c6570;
-  --ops-ink-mist: #8b949e;
-  --ops-accent: #e85d04;
-  --ops-accent-bright: #f48c06;
-  --ops-accent-fg: #ffffff;
-  --ops-success: #059669;
-  --ops-secondary: #64748b;
-  --ops-border: rgba(18, 21, 26, 0.1);
-  --ops-shadow: rgba(18, 21, 26, 0.08);
-  --ops-ring: rgba(232, 93, 4, 0.45);
+  --felt: #146f6d;
+  --felt-shallow: #1d8886;
+  --felt-shore: #26989a;
+  --felt-deep: #0b4a49;
+  --felt-ink: #fff8e8;
+  --felt-ink-soft: #d9f3ef;
 
-  /* Legacy aliases — components still reference parchment/wax names */
-  --parchment-bg: var(--ops-bg);
-  --parchment-inset: var(--ops-surface);
-  --parchment-deep: var(--ops-surface-muted);
-  --parchment-edge: #d5dae3;
-  --ink: var(--ops-ink);
-  --ink-strong: var(--ops-ink-strong);
-  --ink-faint: var(--ops-ink-faint);
-  --ink-mist: var(--ops-ink-mist);
-  --wax-red: var(--ops-accent);
-  --wax-red-bright: var(--ops-accent-bright);
-  --wax-gold: var(--ops-secondary);
-  --wax-emerald: var(--ops-success);
-  --seal-shadow: rgba(232, 93, 4, 0.28);
-  --paper-shadow: var(--ops-shadow);
-  --paper-stroke: var(--ops-border);
+  --card: #fff8e8;
+  --card-raised: #fffbf1;
+  --card-muted: #f3e6c8;
+  --card-edge: #d3bf93;
+  --ink: #33210c;
+  --ink-strong: #2a1a08;
+  --ink-faint: #6b5230;
+  --ink-mist: #7a6140;
+  --accent: #cf3a21;
+  --accent-bright: #de4a30;
+  --accent-edge: #8f2212;
+  --accent-fg: #ffffff;
+  --gold: #875700;
+  --success: #1d6b3c;
+  --card-line: rgba(51, 33, 12, 0.18);
+  --card-shadow: rgba(20, 8, 0, 0.28);
 
-  --background: var(--ops-bg);
-  --foreground: var(--ops-ink);
-  --surface: var(--ops-surface);
-  --surface-strong: var(--ops-surface-raised);
-  --surface-border: var(--ops-border);
-  --accent: var(--ops-accent);
-  --accent-strong: var(--ops-accent-bright);
-  --muted-text: var(--ops-ink-faint);
+  /* Component aliases */
+  --background: var(--felt);
+  --foreground: var(--felt-ink);
+  --parchment-bg: var(--card-raised);
+  --parchment-inset: var(--card);
+  --parchment-deep: var(--card-muted);
+  --parchment-edge: var(--card-edge);
+  --wax-red: var(--accent);
+  --wax-red-bright: var(--accent-bright);
+  --wax-gold: var(--gold);
+  --wax-emerald: var(--success);
+  --paper-stroke: var(--card-line);
+  --paper-shadow: var(--card-shadow);
 }
 
-html[data-theme="dark"] {
-  --ops-bg: #12151a;
-  --ops-surface: #1a1f28;
-  --ops-surface-raised: #222833;
-  --ops-surface-muted: #2a313c;
-  --ops-ink: #e8ebf0;
-  --ops-ink-strong: #f2f4f7;
-  --ops-ink-faint: #9aa3ad;
-  --ops-ink-mist: #6b7380;
-  --ops-accent: #e85d04;
-  --ops-accent-bright: #f48c06;
-  --ops-accent-fg: #ffffff;
-  --ops-success: #34d399;
-  --ops-secondary: #94a3b8;
-  --ops-border: rgba(255, 255, 255, 0.1);
-  --ops-shadow: rgba(0, 0, 0, 0.35);
-  --ops-ring: rgba(232, 93, 4, 0.5);
-
-  --background: var(--ops-bg);
-  --foreground: var(--ops-ink);
-  --surface: var(--ops-surface);
-  --surface-strong: var(--ops-surface-raised);
-  --surface-border: var(--ops-border);
-  --accent: var(--ops-accent);
-  --accent-strong: var(--ops-accent-bright);
-  --muted-text: var(--ops-ink-faint);
-}
-
-/* Migrate old theme attribute values if any markup still sets them */
-html[data-theme="parchment"] {
-  /* same as light — no-op beyond :root */
-}
+html[data-theme="dark"],
 html[data-theme="command"] {
-  --ops-bg: #12151a;
-  --ops-surface: #1a1f28;
-  --ops-surface-raised: #222833;
-  --ops-surface-muted: #2a313c;
-  --ops-ink: #e8ebf0;
-  --ops-ink-strong: #f2f4f7;
-  --ops-ink-faint: #9aa3ad;
-  --ops-ink-mist: #6b7380;
-  --ops-accent: #e85d04;
-  --ops-accent-bright: #f48c06;
-  --ops-accent-fg: #ffffff;
-  --ops-success: #34d399;
-  --ops-secondary: #94a3b8;
-  --ops-border: rgba(255, 255, 255, 0.1);
-  --ops-shadow: rgba(0, 0, 0, 0.35);
-  --ops-ring: rgba(232, 93, 4, 0.5);
+  --felt: #0b3b3a;
+  --felt-shallow: #11504e;
+  --felt-shore: #17615e;
+  --felt-deep: #062524;
+  --felt-ink: #fff3da;
+  --felt-ink-soft: #a9cfca;
 
-  --background: var(--ops-bg);
-  --foreground: var(--ops-ink);
-  --surface: var(--ops-surface);
-  --surface-strong: var(--ops-surface-raised);
-  --surface-border: var(--ops-border);
-  --accent: var(--ops-accent);
-  --accent-strong: var(--ops-accent-bright);
-  --muted-text: var(--ops-ink-faint);
+  --card: #35271a;
+  --card-raised: #3d2d1e;
+  --card-muted: #4a3826;
+  --card-edge: #1f150b;
+  --ink: #f4e6cb;
+  --ink-strong: #fff3da;
+  --ink-faint: #d2bd99;
+  --ink-mist: #c0a981;
+  --accent: #ff8a6b;
+  --accent-bright: #ffa288;
+  --accent-edge: #b04a31;
+  --accent-fg: #2b0d05;
+  --gold: #f2c25c;
+  --success: #8fd39a;
+  --card-line: rgba(255, 236, 200, 0.18);
+  --card-shadow: rgba(0, 0, 0, 0.45);
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-parchment-bg: var(--parchment-bg);
-  --color-parchment-inset: var(--parchment-inset);
-  --color-parchment-deep: var(--parchment-deep);
-  --color-parchment-edge: var(--parchment-edge);
+  --color-felt: var(--felt);
+  --color-felt-deep: var(--felt-deep);
+  --color-felt-ink: var(--felt-ink);
+  --color-felt-ink-soft: var(--felt-ink-soft);
+  --color-card: var(--card);
+  --color-card-raised: var(--card-raised);
+  --color-card-muted: var(--card-muted);
+  --color-card-edge: var(--card-edge);
+  --color-card-line: var(--card-line);
   --color-ink: var(--ink);
   --color-ink-strong: var(--ink-strong);
   --color-ink-faint: var(--ink-faint);
   --color-ink-mist: var(--ink-mist);
-  --color-wax-red: var(--wax-red);
-  --color-wax-gold: var(--wax-gold);
-  --color-wax-emerald: var(--wax-emerald);
+  --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-fg);
+  --color-gold: var(--gold);
+  --color-success: var(--success);
   --font-sans: var(--font-body), system-ui, sans-serif;
-  --font-serif: var(--font-body), system-ui, sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --font-display: var(--font-lilita), var(--font-body), system-ui, sans-serif;
 }
 
 body {
-  background-color: var(--background);
-  color: var(--foreground);
+  background-color: var(--felt);
+  color: var(--felt-ink);
   font-family: var(--font-body), system-ui, sans-serif;
 }
 
-html[data-theme="light"] body,
-html[data-theme="parchment"] body,
-html:not([data-theme]) body {
-  background-image:
-    linear-gradient(rgba(18, 21, 26, 0.03) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(18, 21, 26, 0.03) 1px, transparent 1px);
-  background-size: 48px 48px;
-  background-attachment: fixed;
+@layer components {
+  /* ---------- Cards ---------- */
+  .parchment-surface,
+  .parchment-surface-strong {
+    background-color: var(--card);
+    color: var(--ink);
+    box-shadow:
+      0 5px 0 var(--card-edge),
+      0 11px 18px var(--card-shadow);
+  }
+  .parchment-surface-strong {
+    box-shadow:
+      0 7px 0 var(--card-edge),
+      0 18px 32px var(--card-shadow);
+  }
+  /* A well cut into a card: no thickness of its own. */
+  .parchment-inset-card {
+    background-color: var(--card-muted);
+    color: var(--ink);
+  }
+
+  /* ---------- Buttons: painted blocks that press into the table ---------- */
+  .btn {
+    --btn-face: var(--card);
+    --btn-edge: var(--card-edge);
+    --btn-ink: var(--ink-strong);
+    --btn-lift: 5px;
+    display: inline-flex;
+    min-height: 3rem;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 0.5rem 1.25rem;
+    border-radius: 14px;
+    background-color: var(--btn-face);
+    color: var(--btn-ink);
+    font-family: var(--font-lilita), var(--font-body), system-ui, sans-serif;
+    font-size: 1.125rem;
+    line-height: 1.15;
+    text-align: center;
+    cursor: pointer;
+    box-shadow:
+      0 var(--btn-lift) 0 var(--btn-edge),
+      0 calc(var(--btn-lift) + 5px) 12px var(--card-shadow);
+    transition:
+      transform 90ms ease-out,
+      box-shadow 90ms ease-out,
+      filter 120ms ease-out;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .btn:hover:not(:disabled) {
+    filter: brightness(1.05);
+  }
+  .btn:active:not(:disabled) {
+    transform: translateY(calc(var(--btn-lift) - 1px));
+    box-shadow: 0 1px 0 var(--btn-edge);
+  }
+  .btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+  .btn-primary {
+    --btn-face: var(--accent);
+    --btn-edge: var(--accent-edge);
+    --btn-ink: var(--accent-fg);
+  }
+  /* Secondary button on top of a card, where the card face would vanish. */
+  .btn-quiet {
+    --btn-face: var(--card-muted);
+    --btn-edge: var(--card-edge);
+    --btn-lift: 4px;
+  }
+  .btn-sm {
+    --btn-lift: 4px;
+    min-height: 2.75rem;
+    padding: 0.375rem 1rem;
+    font-size: 1rem;
+    border-radius: 12px;
+  }
+  .btn-icon {
+    --btn-lift: 4px;
+    min-height: 2.75rem;
+    width: 2.75rem;
+    padding: 0;
+    border-radius: 12px;
+  }
+
+  /* ---------- Form controls ---------- */
+  .field {
+    min-height: 3rem;
+    width: 100%;
+    border-radius: 12px;
+    border: 2px solid var(--card-edge);
+    background-color: var(--card-raised);
+    color: var(--ink-strong);
+    padding: 0.5rem 0.875rem;
+    font-size: 1rem;
+    font-weight: 600;
+  }
+  .field::placeholder {
+    color: var(--ink-mist);
+  }
+  .display-serif {
+    font-family: var(--font-lilita), var(--font-body), system-ui, sans-serif;
+    font-weight: 400;
+    letter-spacing: 0;
+  }
+
+  /* A shaded backdrop behind dialogs. */
+  .table-scrim {
+    background-color: rgba(8, 30, 29, 0.72);
+  }
 }
 
-html[data-theme="dark"] body,
-html[data-theme="command"] body {
-  background-color: var(--ops-bg);
-  background-image:
-    linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
-  background-size: 48px 48px;
-  background-attachment: fixed;
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 3px solid var(--ink-strong);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 7px #fff;
 }
 
-/* ---------- Surface helpers (flat Field Ops panels) ---------- */
-.parchment-surface {
-  background-color: var(--ops-surface);
-  border: 1px solid var(--ops-border);
-  box-shadow: 0 1px 2px var(--ops-shadow);
+/* ---------- Sliders: a wooden peg in a groove ---------- */
+input[type="range"].peg {
+  appearance: none;
+  height: 2.75rem;
+  width: 100%;
+  background: transparent;
+  cursor: pointer;
+}
+input[type="range"].peg::-webkit-slider-runnable-track {
+  height: 12px;
+  border-radius: 999px;
+  background: var(--card-muted);
+  box-shadow: inset 0 2px 0 var(--card-edge);
+}
+input[type="range"].peg::-moz-range-track {
+  height: 12px;
+  border-radius: 999px;
+  background: var(--card-muted);
+  box-shadow: inset 0 2px 0 var(--card-edge);
+}
+input[type="range"].peg::-webkit-slider-thumb {
+  appearance: none;
+  width: 34px;
+  height: 34px;
+  margin-top: -12px;
+  border-radius: 999px;
+  border: 0;
+  background: var(--accent);
+  box-shadow: 0 4px 0 var(--accent-edge);
+}
+input[type="range"].peg::-moz-range-thumb {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 0;
+  background: var(--accent);
+  box-shadow: 0 4px 0 var(--accent-edge);
 }
 
-.parchment-surface-strong {
-  background-color: var(--ops-surface-raised);
-  border: 1px solid var(--ops-border);
-  box-shadow: 0 2px 8px -2px var(--ops-shadow);
+/* ---------- Board ---------- */
+.board-legal {
+  animation: board-legal 1.7s ease-in-out infinite;
+}
+.board-target {
+  animation: board-march 0.9s linear infinite;
+}
+@keyframes board-legal {
+  50% {
+    stroke-opacity: 0.4;
+  }
+}
+@keyframes board-march {
+  to {
+    stroke-dashoffset: -26;
+  }
 }
 
-.parchment-inset-card {
-  background-color: var(--ops-surface-muted);
-  border: 1px solid var(--ops-border);
-  box-shadow: none;
+/* ---------- Home ---------- */
+.home-wordmark {
+  font-size: clamp(6rem, 27vw, 11rem);
+  line-height: 0.86;
+  text-shadow: 0 0.05em 0 var(--felt-deep);
+}
+/* The page already opens with the name at full size. */
+body:has(.home-wordmark) .site-logo {
+  visibility: hidden;
+}
+/* On phones and tablets the board fills what is left under the buttons and runs off both sides. */
+.home-board {
+  pointer-events: none;
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 17rem;
+}
+.home-board > svg {
+  position: absolute;
+  top: 0;
+  left: -62%;
+  width: 225%;
+  transform: perspective(900px) rotateX(38deg) rotateZ(-13deg);
+  transform-origin: 45% 40%;
+}
+@media (min-width: 64rem) {
+  .home-board {
+    position: absolute;
+    inset: 0;
+    min-height: 0;
+  }
+  .home-board > svg {
+    top: 50%;
+    left: max(38%, 31rem);
+    width: max(150vh, 124vw);
+    transform: translateY(-56%) perspective(1700px) rotateX(38deg) rotateZ(-13deg);
+    transform-origin: 45% 50%;
+  }
+}
+/* A phone on its side: small title so both buttons fit, board to the right. */
+@media (max-height: 500px) and (orientation: landscape) {
+  .home-wordmark {
+    font-size: 4.5rem;
+  }
+  .home-board {
+    position: absolute;
+    inset: 0;
+    min-height: 0;
+  }
+  .home-board > svg {
+    top: 50%;
+    left: max(48%, 21.5rem);
+    width: 104vw;
+    transform: translateY(-47%) perspective(1200px) rotateX(38deg) rotateZ(-13deg);
+    transform-origin: 45% 50%;
+  }
 }
 
-/* Display utility — sans, tight tracking (no costume serif) */
-.display-serif {
-  font-family: var(--font-body), system-ui, sans-serif;
-  letter-spacing: -0.02em;
-  font-weight: 700;
-}
-
-.ink-shadow {
-  text-shadow: none;
-}
-
-/* Home map preview — theme-aware ocean fill */
-.home-map-ocean {
-  fill: #e8ebf0;
-}
-html[data-theme="dark"] .home-map-ocean,
-html[data-theme="command"] .home-map-ocean {
-  fill: #1a1f28;
+@media (prefers-reduced-motion: reduce) {
+  .board-legal,
+  .board-target {
+    animation: none;
+  }
+  .btn {
+    transition: none;
+  }
 }

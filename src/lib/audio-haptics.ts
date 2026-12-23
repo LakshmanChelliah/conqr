@@ -13,7 +13,12 @@ export type FeelKind =
   | "continent"
   | "emote"
   | "victory"
-  | "tick";
+  | "tick"
+  | "place"
+  | "march"
+  | "hit"
+  | "turn"
+  | "out";
 
 type FeelPrefs = {
   soundOn: boolean;
@@ -136,9 +141,10 @@ export function playFeelSound(kind: FeelKind) {
   }
   switch (kind) {
     case "dice":
-      // Two woodblock clacks
-      playNoiseBurst(ctx, 0.05, 0.18);
-      window.setTimeout(() => playNoiseBurst(ctx, 0.04, 0.14), 70);
+      // A handful of wooden dice clattering to a stop
+      [0, 90, 210, 380, 560, 640].forEach((ms, i) => {
+        window.setTimeout(() => playNoiseBurst(ctx, 0.035, 0.2 - i * 0.02), ms);
+      });
       break;
     case "capture":
       // Stamp thud + low triad
@@ -160,6 +166,29 @@ export function playFeelSound(kind: FeelKind) {
       [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
         window.setTimeout(() => playTone(ctx, freq, 0.55, "sawtooth", 0.1), i * 90);
       });
+      break;
+    case "place":
+      // One disc set down on wood
+      playNoiseBurst(ctx, 0.03, 0.16);
+      playTone(ctx, 420, 0.06, "sine", 0.09);
+      break;
+    case "march":
+      // Discs shuffled along the board
+      [0, 110, 220].forEach((ms) => window.setTimeout(() => playNoiseBurst(ctx, 0.03, 0.08), ms));
+      break;
+    case "hit":
+      playNoiseBurst(ctx, 0.07, 0.2);
+      playTone(ctx, 150, 0.16, "sine", 0.14);
+      break;
+    case "turn":
+      playTone(ctx, 587.33, 0.14, "triangle", 0.09);
+      window.setTimeout(() => playTone(ctx, 880, 0.24, "triangle", 0.09), 110);
+      break;
+    case "out":
+      // A piece tipping over
+      playTone(ctx, 300, 0.18, "triangle", 0.1);
+      window.setTimeout(() => playTone(ctx, 200, 0.22, "triangle", 0.1), 130);
+      window.setTimeout(() => playNoiseBurst(ctx, 0.09, 0.2), 300);
       break;
     case "tick":
       playTone(ctx, 1200, 0.04, "triangle", 0.05);

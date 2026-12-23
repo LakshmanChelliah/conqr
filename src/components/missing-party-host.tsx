@@ -1,10 +1,10 @@
 export function MissingPartyHost() {
   return (
-    <div className="rounded-xl border border-[color:var(--wax-red)]/45 bg-[color:var(--wax-red)]/10 p-6 text-base text-[color:var(--ink-strong)] md:text-sm">
-      Set{" "}
-      <code className="font-mono text-[color:var(--wax-red)]">NEXT_PUBLIC_PARTYKIT_HOST</code> in{" "}
-      <code className="font-mono text-[color:var(--wax-red)]">.env.local</code> (see{" "}
-      <code className="font-mono text-[color:var(--wax-red)]">.env.example</code>).
+    <div className="parchment-surface rounded-3xl p-6">
+      <h1 className="font-display text-2xl text-ink-strong">No game server set</h1>
+      <p className="mt-2">
+        Set <code>NEXT_PUBLIC_PARTYKIT_HOST</code> in <code>.env.local</code>. See <code>.env.example</code>.
+      </p>
     </div>
   );
 }

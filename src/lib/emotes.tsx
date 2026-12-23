@@ -12,8 +12,6 @@ import type { EmoteId } from "@/types/game-room";
 export type EmoteDef = {
   id: EmoteId;
   label: string;
-  /** Tailwind text-* token used for the bubble accent. */
-  toneClass: string;
   /** Short caption surfaced under the glyph on the picker. */
   caption: string;
   /** Inner SVG content (paths, circles…) on a 64×64 canvas. */
@@ -40,7 +38,6 @@ export const EMOTES: ReadonlyArray<EmoteDef> = [
     id: "gg",
     label: "GG",
     caption: "Good game",
-    toneClass: "text-[color:var(--wax-emerald)]",
     paths: (
       <>
         <Stroke d="M14 38 L26 50 L42 30 L52 36" />
@@ -53,7 +50,6 @@ export const EMOTES: ReadonlyArray<EmoteDef> = [
     id: "salute",
     label: "Salute",
     caption: "Aye, captain",
-    toneClass: "text-[color:var(--wax-gold)]",
     paths: (
       <>
         <circle cx="28" cy="22" r="9" stroke="currentColor" strokeWidth="2.6" fill="none" />
@@ -67,7 +63,6 @@ export const EMOTES: ReadonlyArray<EmoteDef> = [
     id: "taunt",
     label: "Taunt",
     caption: "Try harder",
-    toneClass: "text-[color:var(--wax-red)]",
     paths: (
       <>
         <Stroke d="M14 18 Q32 6 50 18" w={2.6} />
@@ -81,7 +76,6 @@ export const EMOTES: ReadonlyArray<EmoteDef> = [
     id: "cunning",
     label: "Cunning",
     caption: "I see all",
-    toneClass: "text-[color:var(--wax-gold)]",
     paths: (
       <>
         <Stroke d="M8 18 L20 26 L24 22 L24 38" />
@@ -97,7 +91,6 @@ export const EMOTES: ReadonlyArray<EmoteDef> = [
     id: "mercy",
     label: "Mercy",
     caption: "Stand down",
-    toneClass: "text-[color:var(--wax-emerald)]",
     paths: (
       <>
         <Stroke d="M14 36 Q22 16 32 26 Q42 16 50 36 Q40 50 32 44 Q24 50 14 36" />
@@ -110,7 +103,6 @@ export const EMOTES: ReadonlyArray<EmoteDef> = [
     id: "steady",
     label: "Steady",
     caption: "Hold the line",
-    toneClass: "text-[color:var(--ink-strong)]",
     paths: (
       <>
         <Stroke d="M32 10 L52 18 V34 Q52 48 32 54 Q12 48 12 34 V18 Z" />
@@ -122,7 +114,6 @@ export const EMOTES: ReadonlyArray<EmoteDef> = [
     id: "banzai",
     label: "Banzai",
     caption: "Forward!",
-    toneClass: "text-[color:var(--wax-red)]",
     paths: (
       <>
         <Stroke d="M10 52 L52 10" />
@@ -138,7 +129,6 @@ export const EMOTES: ReadonlyArray<EmoteDef> = [
     id: "curse",
     label: "Curse",
     caption: "You shall fall",
-    toneClass: "text-[color:var(--wax-red)]",
     paths: (
       <>
         <Stroke d="M14 28 Q14 12 32 12 Q50 12 50 28 V36 Q50 42 44 42 L40 52 H24 L20 42 Q14 42 14 36 Z" />
@@ -162,7 +152,7 @@ export const EMOTE_BY_ID: Record<EmoteId, EmoteDef> = EMOTES.reduce(
 
 export const EMOTE_ORDER: ReadonlyArray<EmoteId> = EMOTES.map((e) => e.id);
 
-/** Convenience wrapper for HTML contexts (`tone` text-* is applied externally). */
+/** Convenience wrapper for HTML contexts; the text colour around it tints the glyph. */
 export function EmoteGlyphIcon({ paths }: { paths: React.ReactNode }) {
   return (
     <svg
