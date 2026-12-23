@@ -362,7 +362,7 @@ export function GameBattleView({
 
   return (
     <>
-      <h1 className="sr-only">Conqr match</h1>
+      <h1 className="sr-only">Conqr.net match</h1>
       {mobile ? (
         <div className="flex min-h-0 flex-1 flex-col sideways:flex-row">
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">

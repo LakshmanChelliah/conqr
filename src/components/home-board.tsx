@@ -39,7 +39,7 @@ export function HomeBoard({ className = "" }: { className?: string }) {
         <svg
           viewBox={BOARD_VIEW_BOX}
           role="img"
-          aria-label="The Conqr board: 42 regions, five players, and their armies"
+          aria-label="The Conqr.net board: 42 regions, five players, and their armies"
           className="block w-full overflow-visible"
         >
           <BoardSea idPrefix="home" />

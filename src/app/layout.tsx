@@ -24,15 +24,15 @@ const displayFont = Lilita_One({
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://conqr.net"),
-  title: "Conqr: Play the world map with friends",
+  title: "Conqr.net: Play the world map with friends",
   description:
     "Classic world-conquest game in your browser: invite friends, roll the dice, and fight for every territory in real time.",
   openGraph: {
-    title: "Conqr: Play the world map with friends",
+    title: "Conqr.net: Play the world map with friends",
     description:
       "Invite your group, share one link, and play together on the same live map.",
     url: "https://conqr.net",
-    siteName: "Conqr",
+    siteName: "Conqr.net",
   },
 };
 
@@ -58,7 +58,7 @@ export default function RootLayout({
               href="/"
               className="site-logo font-display inline-flex min-h-11 items-center rounded-lg text-3xl leading-none text-felt-ink"
             >
-              Conqr
+              Conqr.net
             </Link>
             <div className="-mr-2 flex items-center gap-1">
               <FeelPrefToggle />

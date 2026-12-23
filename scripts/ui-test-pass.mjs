@@ -98,7 +98,7 @@ async function runHomeChecks(page) {
   await page.goto(BASE, { waitUntil: "networkidle" });
   await shot(page, "01-home");
   const title = await page.locator("h1").first().innerText();
-  if (title !== "Conqr") find("H-01", "high", "Home brand title missing/wrong", `Got: ${title}`);
+  if (title !== "Conqr.net") find("H-01", "high", "Home brand title missing/wrong", `Got: ${title}`);
   const start = page.getByRole("button", { name: "Start a game" });
   const qm = page.getByRole("button", { name: /Quickmatch vs 3 bots/i });
   if (!(await start.isVisible())) find("H-02", "high", "Start a game CTA missing", "");
