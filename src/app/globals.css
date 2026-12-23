@@ -329,6 +329,24 @@ body:has(.home-wordmark) .site-logo {
     transform-origin: 45% 50%;
   }
 }
+/* A phone on its side: small title so both buttons fit, board to the right. */
+@media (max-height: 500px) and (orientation: landscape) {
+  .home-wordmark {
+    font-size: 4.5rem;
+  }
+  .home-board {
+    position: absolute;
+    inset: 0;
+    min-height: 0;
+  }
+  .home-board > svg {
+    top: 50%;
+    left: max(48%, 21.5rem);
+    width: 104vw;
+    transform: translateY(-47%) perspective(1200px) rotateX(38deg) rotateZ(-13deg);
+    transform-origin: 45% 50%;
+  }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .board-legal,
