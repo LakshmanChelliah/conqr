@@ -188,7 +188,7 @@ async function runHome(page) {
   await shot(page, "bb-01-home-light");
 
   const h1 = await page.locator("h1").first().innerText();
-  if (h1 !== "Conqr") find("H-01", "high", "Home brand title wrong", h1);
+  if (h1 !== "Conqr.net") find("H-01", "high", "Home brand title wrong", h1);
   if (!(await page.getByRole("button", { name: "Start a game" }).isVisible())) {
     find("H-02", "critical", "Start a game missing", "");
   }

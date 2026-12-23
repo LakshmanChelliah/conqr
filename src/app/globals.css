@@ -292,7 +292,7 @@ input[type="range"].peg::-moz-range-thumb {
 
 /* ---------- Home ---------- */
 .home-wordmark {
-  font-size: clamp(6rem, 27vw, 11rem);
+  font-size: clamp(3.5rem, 20vw, 8.5rem);
   line-height: 0.86;
   text-shadow: 0 0.05em 0 var(--felt-deep);
 }
@@ -316,6 +316,9 @@ body:has(.home-wordmark) .site-logo {
   transform-origin: 45% 40%;
 }
 @media (min-width: 64rem) {
+  .home-wordmark {
+    font-size: clamp(6.5rem, 8.6vw, 8.5rem);
+  }
   .home-board {
     position: absolute;
     inset: 0;
@@ -323,7 +326,7 @@ body:has(.home-wordmark) .site-logo {
   }
   .home-board > svg {
     top: 50%;
-    left: max(38%, 31rem);
+    left: max(41%, 34rem, 50vw - 6rem);
     width: max(150vh, 124vw);
     transform: translateY(-56%) perspective(1700px) rotateX(38deg) rotateZ(-13deg);
     transform-origin: 45% 50%;

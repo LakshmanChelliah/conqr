@@ -17,7 +17,7 @@ import { EmoteButton } from "@/components/emote-button";
 import { PhaseTabs, PlayerStrip, playerName } from "@/components/player-strip";
 import { PlayersDialog } from "@/components/players-dialog";
 import { ReinforcementSpinWheel } from "@/components/reinforcement-spin-wheel";
-import { RiskBoardMap } from "@/components/RiskBoardMap";
+import { RiskBoardMap, type BoardFocus } from "@/components/RiskBoardMap";
 import { TableToast, type TableNews } from "@/components/table-toast";
 import { TERRITORIES, TERRITORY_BY_ID } from "@/data/risk-board";
 import { useBoardFeel } from "@/hooks/use-board-feel";
@@ -25,6 +25,7 @@ import { useBoardPlayback, type MoveBatch } from "@/hooks/use-board-playback";
 import { useEmoteFeed } from "@/hooks/use-emote-feed";
 import type { EmoteEvent } from "@/hooks/use-game-socket";
 import { useMobileMapLayout } from "@/hooks/use-mobile-map";
+import { regionsToWatch } from "@/lib/board-moves";
 import { localBattleOutcome } from "@/lib/combat-outcome";
 import { computeAcceptableTerritoryIds } from "@/lib/map-acceptable-inputs";
 import { colorForPlayer } from "@/lib/player-colors";
@@ -249,17 +250,17 @@ export function GameBattleView({
     void shake.start({ x: [0, -8, 7, -5, 3, 0], y: [0, 4, -4, 2, 0, 0], transition: { duration: 0.36 } });
   }, [battleSeq, settling, lostArmies, reduced, shake]);
 
-  const focusIds = useMemo(() => {
-    if (settling && battle) return [battle.move.from, battle.move.to];
-    if (capture) return [capture.fromTerritoryId, capture.toTerritoryId];
-    if (source) return target ? [source, target] : [source];
-    if (isMyTurn) return [];
-    const at = latest?.moves.find((m) => m.kind === "claim" || m.kind === "place" || m.kind === "march" || m.kind === "battle");
-    if (!at) return [];
-    if (at.kind === "claim" || at.kind === "place") return [at.at];
-    if (at.kind === "march") return [at.path[at.path.length - 1]!];
-    return at.kind === "battle" ? [at.from, at.to] : [];
-  }, [settling, battle, capture, source, target, isMyTurn, latest]);
+  const focus = useMemo((): BoardFocus => {
+    const action = (ids: string[]) => ({ key: `${latest?.seq ?? 0}:${ids.join()}`, ids, tapped: false });
+    if (settling && battle) return action([battle.move.from, battle.move.to]);
+    if (capture) return action([capture.fromTerritoryId, capture.toTerritoryId]);
+    if (source) {
+      const ids = target ? [source, target] : [source];
+      return { key: `tap:${ids.join()}`, ids, tapped: true };
+    }
+    // Your own moves happen where you tapped, so only other players' moves pull the map.
+    return action((latest?.moves ?? []).flatMap((m) => regionsToWatch(m, me)));
+  }, [settling, battle, capture, source, target, latest, me]);
 
   const seated = mySeat?.status === "active" || mySeat?.status === "disconnected";
   const iconButton = "btn btn-icon";
@@ -290,7 +291,7 @@ export function GameBattleView({
       attackTargetIds={attackTargetIds}
       threatenedIds={threatenedIds}
       batches={batches}
-      focusIds={focusIds}
+      focus={focus}
       mobile={mobile}
       activeEmotes={emoteFeed}
       onTerritoryClick={onTerritoryClick}
@@ -362,7 +363,7 @@ export function GameBattleView({
 
   return (
     <>
-      <h1 className="sr-only">Conqr match</h1>
+      <h1 className="sr-only">Conqr.net match</h1>
       {mobile ? (
         <div className="flex min-h-0 flex-1 flex-col sideways:flex-row">
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">

@@ -29,6 +29,7 @@ import { BOARD_SHAPES } from "@/data/board-shapes";
 import { CONTINENT_BONUS, CONTINENT_DISPLAY_NAME, TERRITORIES, TERRITORY_BY_ID, type ContinentId } from "@/data/risk-board";
 import type { MoveBatch } from "@/hooks/use-board-playback";
 import type { ActiveEmote } from "@/lib/active-emotes";
+import { CAMERA_INSET, cameraMove } from "@/lib/board-camera";
 import { formatCaptureOdds } from "@/lib/capture-odds";
 import { EMOTE_BY_ID } from "@/lib/emotes";
 import { colorForPlayer } from "@/lib/player-colors";
@@ -50,6 +51,14 @@ const CONTINENT_LABEL_AT: Record<ContinentId, [number, number]> = {
   australia: [905, 540],
 };
 
+export type BoardFocus = {
+  /** Changes with every new action, so a repeat on the same region is followed again. */
+  key: string;
+  ids: readonly string[];
+  /** The player's own tap on the map, not something that happened to it. */
+  tapped: boolean;
+};
+
 type Props = {
   players: readonly PlayerPublic[];
   territoryState: TerritoryPublicState;
@@ -65,8 +74,8 @@ type Props = {
   /** Own regions that are badly outnumbered by a neighbour. */
   threatenedIds: ReadonlySet<string>;
   batches: readonly MoveBatch[];
-  /** Regions to bring into view on a phone when they change. */
-  focusIds: readonly string[];
+  /** What a phone should bring into view. */
+  focus: BoardFocus;
   mobile: boolean;
   activeEmotes?: ReadonlyMap<number, ActiveEmote>;
   onTerritoryClick: (territoryId: string) => void;
@@ -125,7 +134,7 @@ export function RiskBoardMap({
   attackTargetIds,
   threatenedIds,
   batches,
-  focusIds,
+  focus,
   mobile,
   activeEmotes,
   onTerritoryClick,
@@ -323,7 +332,7 @@ export function RiskBoardMap({
     );
   }
   return (
-    <PannableBoard focusIds={focusIds} reduced={reduced}>
+    <PannableBoard focus={focus} reduced={reduced}>
       {svg}
     </PannableBoard>
   );
@@ -331,14 +340,17 @@ export function RiskBoardMap({
 
 const MAX_ZOOM = 2.2;
 
+/** Long enough for a smooth scroll to finish on every phone. */
+const GLIDE_MS = 700;
+
 /** Phone viewport: native two-way scrolling, pinch to zoom, and an overview button. */
 function PannableBoard({
   children,
-  focusIds,
+  focus,
   reduced,
 }: {
   children: React.ReactNode;
-  focusIds: readonly string[];
+  focus: BoardFocus;
   reduced: boolean;
 }) {
   const box = useRef<HTMLDivElement>(null);
@@ -360,47 +372,68 @@ function PannableBoard({
   const close = Math.max(1, size.h / BOARD_VIEW.h);
   const scale = overview ? fit : (zoom ?? close);
 
-  const centerOn = useCallback(
-    (ids: readonly string[], atScale: number, smooth: boolean) => {
-      const el = box.current;
-      if (!el || ids.length === 0) return;
-      const pts = ids.map(anchor);
-      const cx = (Math.min(...pts.map((p) => p[0])) + Math.max(...pts.map((p) => p[0]))) / 2 - BOARD_VIEW.x;
-      const cy = (Math.min(...pts.map((p) => p[1])) + Math.max(...pts.map((p) => p[1]))) / 2 - BOARD_VIEW.y;
-      el.scrollTo({
-        left: cx * atScale - el.clientWidth / 2,
-        top: cy * atScale - el.clientHeight / 2,
-        behavior: smooth ? "smooth" : "auto",
-      });
-    },
-    []
-  );
-
-  const focusKey = focusIds.join(",");
   const ready = size.w > 0;
-  /** Open on the middle of the world rather than an empty corner of the table. */
-  const opened = useRef(false);
-  useEffect(() => {
-    if (!ready || opened.current) return;
-    opened.current = true;
-    centerOn(["north_africa"], scale, false);
-  }, [ready, centerOn, scale]);
-  useEffect(() => {
+
+  const latest = useRef({ focus, scale, fit, overview, reduced });
+  /** Where a scroll in progress will end; reading the position halfway would misjudge what is in view. */
+  const glide = useRef<{ left: number; top: number; until: number } | null>(null);
+  /** The player's finger is on the map, so scrolling now would be lost. */
+  const touching = useRef(false);
+  /** The player has moved the map since the last action: leave it until the next one. */
+  const panned = useRef(false);
+
+  const follow = useCallback(() => {
     const el = box.current;
-    if (!ready || !el || overview || focusKey === "") return;
-    const ids = focusKey.split(",");
-    // Alaska and Kamchatka sit at opposite edges: follow the far end only.
-    const wide = ids.length > 1 && Math.abs(anchor(ids[0]!)[0] - anchor(ids[1]!)[0]) * scale > el.clientWidth - 80;
-    const show = wide ? [ids[ids.length - 1]!] : ids;
-    const margin = 44;
-    const visible = show.every((id) => {
-      const [x, y] = anchor(id);
-      const sx = (x - BOARD_VIEW.x) * scale - el.scrollLeft;
-      const sy = (y - BOARD_VIEW.y) * scale - el.scrollTop;
-      return sx > margin && sx < el.clientWidth - margin && sy > margin && sy < el.clientHeight - margin;
+    const now = latest.current;
+    if (!el || now.overview || touching.current || panned.current) return;
+    const heading = glide.current && glide.current.until > performance.now() ? glide.current : null;
+    const next = cameraMove(
+      now.focus.ids,
+      {
+        at: heading ?? { left: el.scrollLeft, top: el.scrollTop },
+        width: el.clientWidth,
+        height: el.clientHeight,
+        scale: now.scale,
+        max: { left: el.scrollWidth - el.clientWidth, top: el.scrollHeight - el.clientHeight },
+        origin: BOARD_VIEW,
+      },
+      now.focus.tapped
+    );
+    if (!next) return;
+    glide.current = { ...next, until: performance.now() + GLIDE_MS };
+    el.scrollTo({ ...next, behavior: now.reduced ? "auto" : "smooth" });
+  }, []);
+
+  useEffect(() => {
+    latest.current = { focus, scale, fit, overview, reduced };
+  });
+
+  /** Open on the middle of the world rather than an empty corner of the table. */
+  const openMiddle = useCallback(() => {
+    const el = box.current;
+    if (!el) return;
+    const [x, y] = anchor("north_africa");
+    el.scrollTo({
+      left: (x - BOARD_VIEW.x) * latest.current.scale - el.clientWidth / 2,
+      top: (y - BOARD_VIEW.y) * latest.current.scale - el.clientHeight / 2,
     });
-    if (!visible) centerOn(show, scale, !reduced);
-  }, [focusKey, ready, overview, scale, centerOn, reduced]);
+  }, []);
+  useEffect(() => {
+    if (ready) openMiddle();
+  }, [ready, openMiddle]);
+
+  // Every new action gets a fresh look, then a second one in case the first scroll was interrupted.
+  useEffect(() => {
+    if (!ready) return;
+    panned.current = false;
+    follow();
+    const again = window.setTimeout(follow, GLIDE_MS + 50);
+    return () => window.clearTimeout(again);
+  }, [focus.key, ready, follow]);
+  // The panel below grows and shrinks, which can push the action off the bottom.
+  useEffect(() => {
+    follow();
+  }, [size, follow]);
 
   useEffect(() => {
     const el = box.current;
@@ -408,26 +441,33 @@ function PannableBoard({
     let start: { gap: number; scale: number } | null = null;
     const gap = (t: TouchList) => Math.hypot(t[0]!.clientX - t[1]!.clientX, t[0]!.clientY - t[1]!.clientY);
     const onStart = (e: TouchEvent) => {
-      if (e.touches.length === 2) start = { gap: gap(e.touches), scale };
+      touching.current = true;
+      if (e.touches.length === 2) start = { gap: gap(e.touches), scale: latest.current.scale };
     };
     const onMove = (e: TouchEvent) => {
+      panned.current = true;
+      glide.current = null;
       if (!start || e.touches.length !== 2) return;
       e.preventDefault();
-      const next = Math.min(MAX_ZOOM, Math.max(fit, (start.scale * gap(e.touches)) / start.gap));
+      const next = Math.min(MAX_ZOOM, Math.max(latest.current.fit, (start.scale * gap(e.touches)) / start.gap));
       const r = el.getBoundingClientRect();
       const mx = (e.touches[0]!.clientX + e.touches[1]!.clientX) / 2 - r.left;
       const my = (e.touches[0]!.clientY + e.touches[1]!.clientY) / 2 - r.top;
-      const bx = (el.scrollLeft + mx) / el.scrollWidth;
-      const by = (el.scrollTop + my) / el.scrollHeight;
+      const bx = (el.scrollLeft + mx) / latest.current.scale;
+      const by = (el.scrollTop + my) / latest.current.scale;
       setOverview(false);
       setZoom(next);
       requestAnimationFrame(() => {
-        el.scrollLeft = bx * el.scrollWidth - mx;
-        el.scrollTop = by * el.scrollHeight - my;
+        el.scrollLeft = bx * next - mx;
+        el.scrollTop = by * next - my;
       });
     };
     const onEnd = (e: TouchEvent) => {
       if (e.touches.length < 2) start = null;
+      if (e.touches.length > 0) return;
+      touching.current = false;
+      // Something may have happened while the finger was down.
+      follow();
     };
     el.addEventListener("touchstart", onStart, { passive: true });
     el.addEventListener("touchmove", onMove, { passive: false });
@@ -439,7 +479,17 @@ function PannableBoard({
       el.removeEventListener("touchend", onEnd);
       el.removeEventListener("touchcancel", onEnd);
     };
-  }, [fit, scale]);
+  }, [follow]);
+
+  const toggleOverview = () => {
+    setOverview((v) => !v);
+    if (!overview) return;
+    panned.current = false;
+    requestAnimationFrame(() => {
+      openMiddle();
+      follow();
+    });
+  };
 
   /** Tiles are too small to hit in the overview, so a tap there zooms in instead. */
   const zoomToTap = (e: React.MouseEvent) => {
@@ -450,6 +500,7 @@ function PannableBoard({
     const px = (e.clientX - r.left) / r.width;
     const py = (e.clientY - r.top) / r.height;
     const next = zoom ?? close;
+    panned.current = true;
     setOverview(false);
     requestAnimationFrame(() =>
       el.scrollTo({
@@ -466,13 +517,14 @@ function PannableBoard({
         onClickCapture={zoomToTap}
         className="flex h-full w-full touch-pan-x touch-pan-y overflow-auto overscroll-contain [scrollbar-width:none]"
       >
-        <div className="m-auto shrink-0" style={{ width: BOARD_VIEW.w * scale, height: BOARD_VIEW.h * scale }}>
-          {children}
+        {/* Open table past the right edge, so the far east can come out from under the buttons. */}
+        <div className="m-auto shrink-0" style={{ paddingRight: overview ? 0 : CAMERA_INSET.right }}>
+          <div style={{ width: BOARD_VIEW.w * scale, height: BOARD_VIEW.h * scale }}>{children}</div>
         </div>
       </div>
       <button
         type="button"
-        onClick={() => setOverview((v) => !v)}
+        onClick={toggleOverview}
         className="btn btn-icon absolute right-3 top-3"
         aria-label={overview ? "Zoom in on the map" : "Show the whole map"}
       >

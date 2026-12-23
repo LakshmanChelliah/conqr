@@ -145,3 +145,20 @@ export function diffBoardMoves(prev: RoomSnapshot, next: RoomSnapshot): BoardMov
   if (seat !== null && seat !== activeSeat(prev)) moves.push({ kind: "turn", playerIndex: seat });
   return moves;
 }
+
+/** The regions to look at to see a move happen, ending with where it lands. Moves by `except` are skipped. */
+export function regionsToWatch(move: BoardMove, except: number | null = null): string[] {
+  switch (move.kind) {
+    case "claim":
+    case "place":
+      return move.owner === except ? [] : [move.at];
+    case "march":
+      return move.owner === except ? [] : [move.path[0]!, move.path[move.path.length - 1]!];
+    case "battle":
+      return move.attacker === except ? [] : [move.from, move.to];
+    case "loss":
+      return [move.at];
+    default:
+      return [];
+  }
+}
