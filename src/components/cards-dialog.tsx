@@ -121,11 +121,13 @@ function Hand({
       >
         {!canTrade
           ? "You can trade when you place armies"
-          : valid
-            ? `Trade for ${bonus} armies`
-            : picked.length === 3
-              ? "Those three do not match"
-              : `Pick ${3 - picked.length} more`}
+          : sets.length === 0
+            ? "No matching set yet"
+            : valid
+              ? `Trade for ${bonus} armies`
+              : picked.length === 3
+                ? "Those three do not match"
+                : `Pick ${3 - picked.length} more`}
       </button>
     </>
   );

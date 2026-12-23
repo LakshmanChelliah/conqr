@@ -1,6 +1,6 @@
 "use client";
 
-import { motion, useReducedMotion } from "framer-motion";
+import { MotionConfig, motion } from "framer-motion";
 import { ArmyStack, BACK_TO_FRONT, BOARD_VIEW_BOX, BoardSea, BoardTiles, anchor } from "@/components/board-art";
 import { seatColor } from "@/lib/player-colors";
 
@@ -32,33 +32,35 @@ const colorOf = (id: string) => heldBy(id).color;
 
 /** The real board seen from a chair at the table. The armies drop on as the page opens. */
 export function HomeBoard({ className = "" }: { className?: string }) {
-  const reduced = useReducedMotion() === true;
   return (
-    <div className={`home-board ${className}`}>
-      <svg
-        viewBox={BOARD_VIEW_BOX}
-        role="img"
-        aria-label="The Conqr board: 42 regions, five players, and their armies"
-        className="block w-full overflow-visible"
-      >
-        <BoardSea idPrefix="home" />
-        <BoardTiles colorOf={colorOf} />
-        {BACK_TO_FRONT.map((id, i) => {
-          const [x, y] = anchor(id);
-          const { color, armies } = heldBy(id);
-          return (
-            <g key={id} transform={`translate(${x} ${y}) scale(1.15)`}>
-              <motion.g
-                initial={reduced ? false : { y: -150, opacity: 0 }}
-                animate={{ y: 0, opacity: 1 }}
-                transition={{ type: "spring", stiffness: 420, damping: 19, delay: 0.15 + i * 0.022, opacity: { duration: 0.1, delay: 0.15 + i * 0.022 } }}
-              >
-                <ArmyStack armies={armies} color={color} />
-              </motion.g>
-            </g>
-          );
-        })}
-      </svg>
-    </div>
+    // The server cannot know the motion setting, so let framer drop the movement in the browser.
+    <MotionConfig reducedMotion="user">
+      <div className={`home-board ${className}`}>
+        <svg
+          viewBox={BOARD_VIEW_BOX}
+          role="img"
+          aria-label="The Conqr board: 42 regions, five players, and their armies"
+          className="block w-full overflow-visible"
+        >
+          <BoardSea idPrefix="home" />
+          <BoardTiles colorOf={colorOf} />
+          {BACK_TO_FRONT.map((id, i) => {
+            const [x, y] = anchor(id);
+            const { color, armies } = heldBy(id);
+            return (
+              <g key={id} transform={`translate(${x} ${y}) scale(1.15)`}>
+                <motion.g
+                  initial={{ y: -150, opacity: 0 }}
+                  animate={{ y: 0, opacity: 1 }}
+                  transition={{ type: "spring", stiffness: 420, damping: 19, delay: 0.15 + i * 0.022, opacity: { duration: 0.1, delay: 0.15 + i * 0.022 } }}
+                >
+                  <ArmyStack armies={armies} color={color} />
+                </motion.g>
+              </g>
+            );
+          })}
+        </svg>
+      </div>
+    </MotionConfig>
   );
 }

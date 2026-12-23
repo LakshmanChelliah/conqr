@@ -288,7 +288,7 @@ export function BattlePanel(p: Props) {
       aria-label="Your move"
       className={`parchment-surface-strong flex flex-col ${
         compact
-          ? "gap-3 rounded-t-3xl px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 !shadow-[0_-8px_24px_var(--card-shadow)]"
+          ? "gap-3 rounded-t-3xl px-4 sideways:w-[21rem] sideways:shrink-0 sideways:overflow-y-auto sideways:rounded-l-3xl sideways:rounded-tr-none pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 !shadow-[0_-8px_24px_var(--card-shadow)]"
           : `justify-between gap-4 rounded-2xl p-5 ${phase === "playing" ? "min-h-[11.5rem]" : ""}`
       }`}
     >

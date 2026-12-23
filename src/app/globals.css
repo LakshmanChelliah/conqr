@@ -1,5 +1,17 @@
 @import "tailwindcss";
 
+/* Same split as `useMobileMapLayout`: a phone held either way gets the full-screen table. */
+@custom-variant roomy {
+  @media (min-width: 768px) and (min-height: 501px) {
+    @slot;
+  }
+}
+@custom-variant sideways {
+  @media (max-height: 500px) {
+    @slot;
+  }
+}
+
 /*
  * Tabletop: a wooden board game on a felt table.
  * Everything sits on felt. Panels are thick cream cards, buttons are painted
@@ -288,7 +300,7 @@ input[type="range"].peg::-moz-range-thumb {
 body:has(.home-wordmark) .site-logo {
   visibility: hidden;
 }
-/* On a phone the board fills what is left under the buttons and runs off both sides. */
+/* On phones and tablets the board fills what is left under the buttons and runs off both sides. */
 .home-board {
   pointer-events: none;
   position: relative;
@@ -303,7 +315,7 @@ body:has(.home-wordmark) .site-logo {
   transform: perspective(900px) rotateX(38deg) rotateZ(-13deg);
   transform-origin: 45% 40%;
 }
-@media (min-width: 48rem) {
+@media (min-width: 64rem) {
   .home-board {
     position: absolute;
     inset: 0;
@@ -311,7 +323,7 @@ body:has(.home-wordmark) .site-logo {
   }
   .home-board > svg {
     top: 50%;
-    left: 35%;
+    left: max(38%, 31rem);
     width: max(150vh, 124vw);
     transform: translateY(-56%) perspective(1700px) rotateX(38deg) rotateZ(-13deg);
     transform-origin: 45% 50%;

@@ -364,19 +364,21 @@ export function GameBattleView({
     <>
       <h1 className="sr-only">Conqr match</h1>
       {mobile ? (
-        <div className="flex min-h-0 flex-1 flex-col">
-          {strip}
-          <motion.div animate={shake} className="relative min-h-0 flex-1">
-            <div className="absolute inset-0">{board}</div>
-            <div className="absolute bottom-3 right-3 z-10 flex flex-col items-end gap-3">
-              {cardsButton}
-              {seated && <EmoteButton onSelect={onSendEmote} />}
-            </div>
-            <button type="button" onClick={onOpenTutorial} className={`${iconButton} absolute left-3 top-3`} aria-label="How to play">
-              <HelpCircle className="h-5 w-5" aria-hidden />
-            </button>
-            <TableToast news={news} />
-          </motion.div>
+        <div className="flex min-h-0 flex-1 flex-col sideways:flex-row">
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            {strip}
+            <motion.div animate={shake} className="relative min-h-0 flex-1">
+              <div className="absolute inset-0">{board}</div>
+              <div className="absolute bottom-3 right-3 z-10 flex flex-col items-end gap-3">
+                {cardsButton}
+                {seated && <EmoteButton onSelect={onSendEmote} />}
+              </div>
+              <button type="button" onClick={onOpenTutorial} className={`${iconButton} absolute left-3 top-3`} aria-label="How to play">
+                <HelpCircle className="h-5 w-5" aria-hidden />
+              </button>
+              <TableToast news={news} />
+            </motion.div>
+          </div>
           {panel}
         </div>
       ) : (
@@ -393,7 +395,7 @@ export function GameBattleView({
           </div>
           <motion.div
             animate={shake}
-            className="relative -mt-10 mx-auto w-full"
+            className="relative mx-auto w-full max-lg:my-auto lg:-mt-10"
             // As large as the window allows while the controls stay on screen.
             style={{ maxWidth: "max(44rem, calc((100dvh - 19.5rem) * 1.91))" }}
           >

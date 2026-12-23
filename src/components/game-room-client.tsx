@@ -458,7 +458,7 @@ function GameRoomInner({ roomId, host }: { roomId: string; host: string }) {
 
   return (
     // A phone gets the whole screen under the header, so the board never scrolls away from its controls.
-    <main className="flex h-[calc(100dvh-3.5rem)] flex-col overflow-hidden md:h-auto md:flex-1 md:overflow-visible">
+    <main className="flex h-[calc(100dvh-3.5rem)] flex-col overflow-hidden roomy:h-auto roomy:flex-1 roomy:overflow-visible">
       <ReconnectGraceBanner players={snapshot.players} />
       <GameBattleView
         snapshot={snapshot}

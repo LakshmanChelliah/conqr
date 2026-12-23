@@ -365,10 +365,10 @@ describe("combat — oneCombatRoundEnemy via tryAttack", () => {
       siberia: { ownerIndex: 1, armies: 1 },
       madagascar: { ownerIndex: 1, armies: 1 },
     });
-    /** P(capture) ≈ 42% per attempt at 3 dice vs 1; 40 attempts ⇒ flake ≪ 1e-9. */
+    /** Dice are seeded, so each attempt needs its own cursor to get a new roll. At about 66% each, 40 misses do not happen. */
     let captured = false;
     for (let attempt = 0; attempt < 40 && !captured; attempt++) {
-      const r = tryAttack(s, HOST_CONN, "ural", "siberia");
+      const r = tryAttack({ ...s, diceCursor: s.diceCursor + attempt * 5 }, HOST_CONN, "ural", "siberia");
       if (!r.ok) continue;
       if (r.session.lastCombat?.captured) {
         captured = true;

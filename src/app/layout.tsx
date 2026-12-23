@@ -53,7 +53,7 @@ export default function RootLayout({
       >
         <ThemeBootstrap />
         <header className="shrink-0">
-          <div className="mx-auto flex h-14 w-full max-w-[88rem] items-center justify-between gap-3 px-4 md:h-16 md:px-6">
+          <div className="mx-auto flex h-14 w-full max-w-[88rem] items-center justify-between gap-3 px-4 roomy:h-16 md:px-6">
             <Link
               href="/"
               className="site-logo font-display inline-flex min-h-11 items-center rounded-lg text-3xl leading-none text-felt-ink"
